@@ -412,7 +412,7 @@ export default function App() {
       )}
       {rainyDosVisto && (
         <Suspense fallback={null}>
-          <RainyDos ranura={ranura} aliento={alientoDos} activo={modo === 'rainy2'} />
+          <RainyDos ranura={ranura} aliento={alientoDos} activo={modo === 'rainy2'} alDibujar={() => setDibujo(true)} />
         </Suspense>
       )}
       <SelectorModo modo={modo} cambiar={cambiarModo} />
@@ -428,7 +428,7 @@ export default function App() {
         </button>
         <Orbita ranura={ranura} activo={activo} setActivo={setActivo} />
         <Leyenda activo={activo} setActivo={setActivo} />
-        {modo === 'rainy' && <p className={'pista-vaho' + (dibujo || activo !== null ? ' oculta' : '')}>Dibuja en el vidrio</p>}
+        {(modo === 'rainy' || modo === 'rainy2') && <p className={'pista-vaho' + (dibujo || activo !== null ? ' oculta' : '')}>Dibuja en el vidrio</p>}
       </main>
       <footer>
         <a href="https://github.com/ManoloJaime">Código en GitHub</a>
