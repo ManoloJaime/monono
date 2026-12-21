@@ -33,7 +33,6 @@ uniform float uTrazado;    // hasta qué parte del logo está trazado (0 a 1)
 uniform vec4 uAliento;     // aliento: x, y, radio (px CSS) y fuerza (0 a 1)
 uniform sampler2D uFoto;   // la calle detrás de la ventana
 uniform float uFotoAspecto;
-uniform sampler2D uGotas;  // gotas pegadas al vidrio
 uniform vec4 uGoteo[${MAX_GOTEO}]; // gotas que escurren: x, y, cuándo empezó (s), largo (px)
 uniform int uNGoteo;
 uniform float uAhora;      // segundos
@@ -326,41 +325,98 @@ vec2 uvFoto(vec2 p) {
   return vec2(uv.x, 1.0 - uv.y);
 }
 
-// Gotas grandes que resbalan solas por el vidrio, como en Rainy Mood.
-// x, y: desvío de la vista dentro de la gota; z: cuánto limpian el vaho; w: brillo
-vec4 resbalan(vec2 p) {
-  float t = uTiempo;
-  vec2 desvio = vec2(0.0);
-  float limpio = 0.0, brillo = 0.0;
+// Una gota de agua sobre el vidrio, como las de la foto de referencia:
+// forma irregular, la calle se ve de cabeza dentro, borde oscuro del lado de la luz,
+// brillo interior del lado contrario y un punto de luz.
+// f: punto relativo al centro (px); r: radio; semilla: para la forma; cola: 0 redonda, 1 alargada hacia arriba.
+// Devuelve el color de la gota (rgb) y cuánto cubre (a).
+vec4 gotaVidrio(vec2 p, vec2 f, float r, float semilla, float cola) {
+  vec2 q = f / r;
+  q.y /= 1.0 + cola * 0.9 * step(q.y, 0.0);          // cola hacia arriba en las que resbalan
+  q.x *= 1.0 + cola * 0.12;
+  float ang = atan(q.y, q.x);
+  float d = length(q);
+  d += 0.07 * sin(ang * 2.0 + semilla * 6.3) + 0.045 * sin(ang * 3.0 + semilla * 11.0); // contorno irregular
+  float a = smoothstep(1.0, 0.9, d);
+  if (a <= 0.0) return vec4(0.0);
+  vec2 n = q / max(d, 0.001);
+  vec2 luz = normalize(vec2(-0.75, -0.65));
+  // lente: dentro se ve la calle invertida y más nítida
+  vec3 dentro = texture2D(uFoto, uvFoto(p - f * 2.2 - n * r * 0.4), 0.6).rgb;
+  dentro *= 0.88;
+  // borde oscuro del lado de la luz, más ancho; línea fina en todo el contorno
+  float borde = smoothstep(0.55, 0.98, d);
+  float ladoLuz = smoothstep(-0.3, 0.9, dot(n, luz));
+  dentro *= 1.0 - borde * (0.35 + 0.55 * ladoLuz);
+  dentro *= 1.0 - smoothstep(0.08, 0.0, abs(d - 0.95)) * 0.45;
+  // la luz que atraviesa la gota se junta del lado contrario
+  float caustica = smoothstep(0.35, 0.85, d) * smoothstep(1.0, 0.85, d) * smoothstep(-0.1, 0.9, dot(n, -luz));
+  dentro += vec3(0.95, 0.97, 1.0) * caustica * 0.32;
+  // punto de luz
+  float brillo = smoothstep(0.24, 0.0, length(q - vec2(-0.34, -0.4)));
+  brillo += 0.4 * smoothstep(0.12, 0.0, length(q - vec2(0.3, 0.45)));
+  dentro += vec3(1.0) * brillo * 0.75;
+  return vec4(dentro, a);
+}
+
+// Gotitas quietas pegadas al vidrio: pocas, de tamaños distintos
+vec4 gotasQuietas(vec2 p) {
+  vec4 acc = vec4(0.0);
   for (int i = 0; i < 2; i++) {
     float fi = float(i);
-    float ancho = 90.0 + fi * 80.0;
+    float celda = 34.0 + fi * 30.0;
+    vec2 g = p / celda + fi * 3.7;
+    vec2 id = floor(g);
+    float h = azar(id + fi * 5.1);
+    if (h > 0.42 - fi * 0.12) continue;
+    vec2 c = (id + 0.5 + (vec2(azar(id + 1.3), azar(id + 2.7)) - 0.5) * 0.5) * celda - fi * 3.7 * celda;
+    float r = celda * (0.06 + 0.16 * pow(azar(id + 4.1), 1.6));
+    vec4 gt = gotaVidrio(p, p - c, r, azar(id + 6.6), 0.0);
+    acc = mix(acc, gt, gt.a);
+  }
+  return acc;
+}
+
+// Gotas grandes que resbalan solas por el vidrio, como en Rainy Mood.
+// rgba: la gota; z del segundo resultado: cuánto limpia su camino
+vec4 resbalan(vec2 p, out float camino) {
+  float t = uTiempo;
+  vec4 acc = vec4(0.0);
+  camino = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float ancho = 110.0 + fi * 90.0;
     float col = floor(p.x / ancho + fi * 0.37);
     float h = azar(vec2(col, fi * 7.0));
     if (h > 0.34) continue;
     float x0 = (col + 0.25 + 0.5 * azar(vec2(col, 3.0 + fi))) * ancho - fi * 0.37 * ancho;
-    float r = 5.0 + 6.0 * azar(vec2(col, 5.0 + fi));
-    float vel = 18.0 + 45.0 * azar(vec2(col, 8.0 + fi));
+    float r = 7.0 + 8.0 * azar(vec2(col, 5.0 + fi));
+    float vel = 16.0 + 40.0 * azar(vec2(col, 8.0 + fi));
     // baja a tirones: se detiene y luego corre
-    float avance = t * vel + 25.0 * sin(t * (0.8 + h) + h * 20.0);
-    float periodo = uVista.y + 400.0;
-    float y0 = mod(avance + h * periodo, periodo) - 200.0;
-    vec2 f = vec2(p.x - x0 - sin(p.y * 0.03 + col) * 3.0, p.y - y0);
-    vec2 fg = f / vec2(r, r * 1.25);
-    float d = length(fg);
-    float dentro = smoothstep(1.0, 0.75, d);
-    desvio += -f * 1.4 * dentro;
-    limpio = max(limpio, dentro);
-    brillo += smoothstep(0.45, 0.0, length(fg + vec2(0.3, 0.35))) * dentro * 0.6;
-    brillo += smoothstep(0.08, 0.0, abs(d - 0.9)) * 0.12;
-    // el camino que deja arriba, que se vuelve a empañar
-    float camino = smoothstep(r * 0.4, r * 0.15, abs(f.x)) * step(f.y, 0.0) * smoothstep(-420.0, -40.0, f.y);
-    limpio = max(limpio, camino * 0.5);
+    float avance = t * vel + 30.0 * sin(t * (0.7 + h) + h * 20.0);
+    float periodo = uVista.y + 500.0;
+    float y0 = mod(avance + h * periodo, periodo) - 250.0;
+    // el camino serpentea un poco
+    float xc = x0 + sin(p.y * 0.025 + col * 3.1) * 4.0 + sin(p.y * 0.071 + col) * 1.5;
+    vec2 f = vec2(p.x - xc, p.y - y0);
+    vec4 gt = gotaVidrio(p, f, r, h * 7.0, 1.0);
+    acc = mix(acc, gt, gt.a);
+    // camino limpio que deja arriba, del ancho de la gota, que se vuelve a empañar
+    float rastro = smoothstep(r * 0.62, r * 0.3, abs(f.x)) * step(f.y, 0.0) * smoothstep(-460.0, -30.0, f.y);
+    camino = max(camino, rastro * 0.85);
+    // restos: gotitas que se quedan en el camino
+    vec2 qc = vec2(f.x, p.y) / vec2(r, r * 2.6);
+    float idc = floor(qc.y);
+    if (f.y < -r && rastro > 0.2 && azar(vec2(idc, col)) < 0.3) {
+      vec2 cc = vec2((azar(vec2(idc, col + 2.0)) - 0.5) * r * 0.6, (idc + 0.5) * r * 2.6);
+      vec4 gr = gotaVidrio(p, vec2(f.x, p.y) - cc, r * (0.25 + 0.2 * azar(vec2(idc, col + 4.0))), idc, 0.0);
+      acc = mix(acc, gr, gr.a);
+    }
   }
-  return vec4(desvio, limpio, brillo);
+  return acc;
 }
 
-// Cuánto se ha limpiado el vaho en este punto
+// Cuánto se ha limpiado el vaho en este punto (sin contar las gotas)
 float limpiado(vec2 p) {
   float m = 0.0;
 
@@ -382,31 +438,11 @@ float limpiado(vec2 p) {
     m = max(m, 1.0 - vuelve);
   }
 
-  // gotas que escurren desde los trazos
-  for (int i = 0; i < ${MAX_GOTEO}; i++) {
-    if (i >= uNGoteo) break;
-    vec4 g = uGoteo[i];
-    float dur = g.w / 38.0;
-    float s = clamp((uAhora - g.z) / dur, 0.0, 1.0);
-    s = s + 0.05 * sin(s * 22.0) * (1.0 - s); // a tirones
-    float cabeza = g.y + g.w * s;
-    float dy = p.y - g.y;
-    if (dy < -6.0 || p.y > cabeza + 8.0) continue;
-    float x = g.x + sin(p.y * 0.05 + g.z) * 2.0;
-    float ancho = uGrosor * 0.32 * (1.0 - 0.4 * clamp(dy / g.w, 0.0, 1.0));
-    // la edad de este tramo: cuándo pasó la gota por aquí
-    float paso = g.z + dur * clamp(dy / g.w, 0.0, 1.0);
-    float frescura = 1.0 - smoothstep(uDuracionVaho * 0.3, uDuracionVaho, uAhora - paso);
-    float rastro = smoothstep(ancho, ancho * 0.4, abs(p.x - x)) * frescura;
-    float gota = smoothstep(ancho * 1.9, ancho * 1.2, length(vec2(p.x - x, (p.y - cabeza) * 0.85)));
-    m = max(m, max(rastro, gota * frescura));
-  }
-
   // un círculo limpio detrás de cada proyecto
   for (int i = 0; i < ${MAX_BARCOS}; i++) {
     if (i >= uNOrbes) break;
     float d = length(p - uOrbes[i].xy);
-    m = max(m, smoothstep(uOrbes[i].z, uOrbes[i].z * 0.75, d));
+    m = max(m, 1.0 - smoothstep(uOrbes[i].z * 0.75, uOrbes[i].z, d));
   }
 
   // borde irregular, como de dedo sobre vidrio
@@ -414,38 +450,64 @@ float limpiado(vec2 p) {
   return smoothstep(0.3, 0.7, m);
 }
 
+// Escurridos que bajan desde los trazos: un canal limpio y grueso con una gota en la punta
+vec4 escurridos(vec2 p, out float limpio) {
+  vec4 acc = vec4(0.0);
+  limpio = 0.0;
+  for (int i = 0; i < ${MAX_GOTEO}; i++) {
+    if (i >= uNGoteo) break;
+    vec4 g = uGoteo[i];
+    float dur = g.w / 32.0;
+    float s = clamp((uAhora - g.z) / dur, 0.0, 1.0);
+    s = s + 0.05 * sin(s * 22.0) * (1.0 - s); // a tirones
+    float cabeza = g.y + g.w * s;
+    float dy = p.y - g.y;
+    float rCabeza = uGrosor * 0.62;
+    if (dy < -rCabeza * 2.0 || p.y > cabeza + rCabeza * 2.5) continue;
+    float x = g.x + sin(p.y * 0.045 + g.z * 3.0) * 2.5;
+    float k = clamp(dy / g.w, 0.0, 1.0);
+    float ancho = uGrosor * (0.5 - 0.15 * k);
+    // cuándo pasó la gota por aquí: el rastro se vuelve a empañar desde arriba
+    float paso = g.z + dur * k;
+    float frescura = 1.0 - smoothstep(uDuracionVaho * 0.3, uDuracionVaho, uAhora - paso);
+    float rastro = smoothstep(ancho, ancho * 0.45, abs(p.x - x)) * step(p.y, cabeza) * frescura;
+    limpio = max(limpio, rastro);
+    // la gota en la punta, mientras está fresca
+    vec4 gt = gotaVidrio(p, vec2(p.x - x, p.y - cabeza - rCabeza * 0.2), rCabeza, g.z, 0.8);
+    gt.a *= frescura;
+    acc = mix(acc, gt, gt.a);
+  }
+  return acc;
+}
+
 vec3 rainy(vec2 p, out vec2 desvio) {
-  vec4 rs = resbalan(p);
-  float l = max(limpiado(p), rs.z);
+  float caminoResbala, limpioEscurre;
+  vec4 resb = resbalan(p, caminoResbala);
+  vec4 escu = escurridos(p, limpioEscurre);
+  float l = max(limpiado(p), max(caminoResbala, limpioEscurre));
 
   // el aliento: una nube blanca que crece desde donde tocaste
   float dA = length(p - uAliento.xy);
-  float aliento = smoothstep(uAliento.z, uAliento.z * 0.45, dA + (ruido(p * 0.02) - 0.5) * uAliento.z * 0.5) * uAliento.w;
+  float aliento = (1.0 - smoothstep(uAliento.z * 0.45, uAliento.z, dA + (ruido(p * 0.02) - 0.5) * uAliento.z * 0.5)) * uAliento.w;
   l *= 1.0 - aliento;
 
   // detrás del vidrio: la calle; con vaho se ve borrosa, limpia se ve nítida
   vec2 agua = (vec2(ruido(p * 0.04), ruido(p * 0.04 + 9.0)) - 0.5) * 6.0;
-  vec3 nitida = texture2D(uFoto, uvFoto(p + agua + rs.xy)).rgb * (1.0 + rs.z * 0.15);
+  vec3 nitida = texture2D(uFoto, uvFoto(p + agua)).rgb;
   vec3 borrosa = (texture2D(uFoto, uvFoto(p + vec2( 7.0,  5.0)), 3.8).rgb
                + texture2D(uFoto, uvFoto(p + vec2(-7.0, -5.0)), 3.8).rgb
                + texture2D(uFoto, uvFoto(p + vec2(-5.0,  7.0)), 3.8).rgb
                + texture2D(uFoto, uvFoto(p + vec2( 5.0, -7.0)), 3.8).rgb) * 0.25;
   vec3 empanado = mix(borrosa * 1.08, VAHO * (0.55 + 0.2 * ruido(p * 0.003)), 0.42);
   vec3 c = mix(empanado, nitida, l);
+  // el agua que se junta en la orilla de los trazos brilla un poco
   c += vec3(0.9, 0.95, 1.0) * smoothstep(0.15, 0.45, l) * smoothstep(0.8, 0.45, l) * 0.08;
-  c += vec3(0.95) * rs.w;
 
-  // gotas pegadas al vidrio (la textura de gotas): dentro se ve la calle más nítida y desviada
-  vec2 uvG = p / 620.0;
-  vec4 gt = texture2D(uGotas, uvG);
-  if (gt.a > 0.02) {
-    float aR = texture2D(uGotas, uvG + vec2(2.0 / 1024.0, 0.0)).a;
-    float aU = texture2D(uGotas, uvG + vec2(0.0, 2.0 / 1024.0)).a;
-    vec2 n = vec2(aR - gt.a, aU - gt.a);
-    vec3 dentro = texture2D(uFoto, uvFoto(p - n * 160.0), 1.5).rgb;
-    dentro = mix(dentro, gt.rgb, 0.35);           // los bordes oscuros y brillos de la gota
-    c = mix(c, dentro, gt.a * mix(0.55, 0.85, l));
-  }
+  // las gotas, encima de todo
+  vec4 quietas = gotasQuietas(p);
+  c = mix(c, quietas.rgb, quietas.a * mix(0.75, 0.95, l));
+  c = mix(c, resb.rgb, resb.a);
+  c = mix(c, escu.rgb, escu.a);
 
   // el vaho del aliento, más blanco
   c = mix(c, VAHO * 1.12, aliento * 0.8);

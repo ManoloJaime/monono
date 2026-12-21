@@ -256,8 +256,8 @@ function Composicion() {
   }), [])
 
   const texDedos = useMemo(() => new THREE.CanvasTexture(dibujoLogo()), [])
-  // La foto de la calle y las gotas del vidrio se cargan la primera vez que se entra a rainy
-  const imagenes = useRef<{ foto: THREE.Texture; gotas: THREE.Texture } | null>(null)
+  // La foto de la calle se carga la primera vez que se entra a rainy
+  const imagenes = useRef<{ foto: THREE.Texture } | null>(null)
   const vacia = useMemo(() => { const t = new THREE.DataTexture(new Uint8Array([40, 44, 52, 255]), 1, 1); t.needsUpdate = true; return t }, [])
   // la hora de cada trazo va en los colores: sin suavizado ni mipmaps, o se mezclan las horas
   const crearTexTrazo = () => {
@@ -294,7 +294,6 @@ function Composicion() {
         uAliento: { value: new THREE.Vector4(0, 0, 1, 0) },
         uFoto: { value: null },
         uFotoAspecto: { value: 734 / 913 },
-        uGotas: { value: null },
         uGoteo: { value: Array.from({ length: MAX_GOTEO }, () => new THREE.Vector4()) },
         uNGoteo: { value: 0 },
         uAhora: { value: 0 },
@@ -309,7 +308,6 @@ function Composicion() {
     })
     material.uniforms.uDedos.value = texDedos
     material.uniforms.uFoto.value = vacia
-    material.uniforms.uGotas.value = vacia
     material.uniforms.uTrazo.value = texTrazo
     const escenaFinal = new THREE.Scene()
     escenaFinal.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material))
@@ -337,9 +335,7 @@ function Composicion() {
       if (!imagenes.current) {
         const carga = new THREE.TextureLoader()
         const foto = carga.load('/img/lluvia-ciudad.webp', t => { u.uFotoAspecto.value = t.image.width / t.image.height; u.uFoto.value = t })
-        const gotas = carga.load('/img/gotas.webp', t => { u.uGotas.value = t })
-        gotas.wrapS = gotas.wrapT = THREE.RepeatWrapping
-        imagenes.current = { foto, gotas }
+        imagenes.current = { foto }
       }
       const ahora = performance.now() / 1000
       u.uAhora.value = ahora
