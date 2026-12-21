@@ -7,7 +7,7 @@ import { estado, sinMovimiento, radioCuenco, type Modo } from './estado'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { FIDEOS, RADIO_FIDEO } from './fideos'
 import { vertice, fragmento, MAX_BARCOS } from './sombreador'
-import { dibujoLogo, MARGEN, prepararTrazo, trazo, empanar, limpiarCirculo } from './vaho'
+import { dibujoLogo, MARGEN, prepararTrazo, trazo, empanar, limpiarCirculo, reloj16, DURACION_VAHO } from './vaho'
 
 const FOV = 30
 const tanMedio = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
@@ -256,7 +256,19 @@ function Composicion() {
   }), [])
 
   const texDedos = useMemo(() => new THREE.CanvasTexture(dibujoLogo()), [])
-  const texTrazo = useMemo(() => new THREE.CanvasTexture(prepararTrazo(innerWidth, innerHeight)), [])
+  // la hora de cada trazo va en los colores: sin suavizado ni mipmaps, o se mezclan las horas
+  const crearTexTrazo = () => {
+    prepararTrazo(innerWidth, innerHeight)
+    const t = new THREE.DataTexture(trazo.datos, trazo.ancho, trazo.alto, THREE.RGBAFormat)
+    t.minFilter = THREE.NearestFilter
+    t.magFilter = THREE.NearestFilter
+    t.generateMipmaps = false
+    t.needsUpdate = true
+    return t
+  }
+  const texTrazoRef = useRef<{ tex: THREE.DataTexture; version: number } | null>(null)
+  if (!texTrazoRef.current) texTrazoRef.current = { tex: crearTexTrazo(), version: trazo.version }
+  const texTrazo = texTrazoRef.current.tex
 
   const { escenaFinal, camaraFinal, material } = useMemo(() => {
     const material = new THREE.ShaderMaterial({
@@ -273,6 +285,8 @@ function Composicion() {
         uDedos: { value: null },
         uDedosRect: { value: new THREE.Vector4(0, 0, 1, 1) },
         uTrazo: { value: null },
+        uReloj: { value: 0 },
+        uDuracionVaho: { value: DURACION_VAHO },
         uBarcos: { value: Array.from({ length: MAX_BARCOS }, () => new THREE.Vector2()) },
         uNBarcos: { value: 0 },
       },
@@ -311,9 +325,21 @@ function Composicion() {
           rl.width + MARGEN.lado * 2 * k, rl.height + (MARGEN.arriba + MARGEN.abajo) * k)
       }
       prepararTrazo(size.width, size.height)
-      if (!quieto) empanar(performance.now())
+      empanar(performance.now())
+      u.uReloj.value = reloj16()
       if (m === 'rainy') estado.barcos.forEach(b => limpiarCirculo(b.x, b.y, size.width < 640 ? 44 : 58))
-      if (trazo.cambio) { texTrazo.needsUpdate = true; trazo.cambio = false }
+      const ref = texTrazoRef.current!
+      if (ref.version !== trazo.version) {
+        // cambió el tamaño de la ventana: textura nueva del tamaño nuevo
+        ref.tex.dispose()
+        ref.tex = new THREE.DataTexture(trazo.datos, trazo.ancho, trazo.alto, THREE.RGBAFormat)
+        ref.tex.minFilter = THREE.NearestFilter
+        ref.tex.magFilter = THREE.NearestFilter
+        ref.version = trazo.version
+        u.uTrazo.value = ref.tex
+        trazo.cambio = true
+      }
+      if (trazo.cambio) { ref.tex.needsUpdate = true; trazo.cambio = false }
     }
     u.uCuenco.value = radioCuenco(size.width, size.height)
     const b = estado.barcos.slice(0, MAX_BARCOS)

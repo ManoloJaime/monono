@@ -29,7 +29,9 @@ uniform float uCuenco;   // radio del plato (noodle)
 uniform vec4 uPesos;     // cuánto se ve cada modo: etéreo, noodle, neón, rainy (suman 1)
 uniform sampler2D uDedos;  // el logo dibujado con el dedo (blanco = vaho limpio)
 uniform vec4 uDedosRect;   // dónde va ese dibujo: x, y, ancho, alto en px CSS
-uniform sampler2D uTrazo;  // lo que el visitante limpia con el dedo o el mouse
+uniform sampler2D uTrazo;  // lo que el visitante limpia: hora del trazo (rojo y verde) y si hay trazo (azul)
+uniform float uReloj;      // reloj actual en 1/16 de segundo, de 0 a 65535
+uniform float uDuracionVaho; // segundos que tarda un trazo en empañarse de nuevo
 uniform vec2 uBarcos[${MAX_BARCOS}];
 uniform int uNBarcos;
 varying vec2 vUv;
@@ -370,7 +372,19 @@ float limpiado(vec2 p) {
   vec2 uvL = (p - uDedosRect.xy) / uDedosRect.zw;
   float m = 0.0;
   if (uvL.x > 0.0 && uvL.x < 1.0 && uvL.y > 0.0 && uvL.y < 1.0) m = texture2D(uDedos, vec2(uvL.x, 1.0 - uvL.y)).r;
-  m = max(m, texture2D(uTrazo, vec2(p.x / uVista.x, 1.0 - p.y / uVista.y)).r);
+
+  // Trazos del visitante: su edad decide cuánto vaho ha vuelto
+  vec4 tr = texture2D(uTrazo, vec2(p.x / uVista.x, 1.0 - p.y / uVista.y));
+  if (tr.b > 0.5) {
+    float cuando = floor(tr.r * 255.0 + 0.5) * 256.0 + floor(tr.g * 255.0 + 0.5);
+    float edad = mod(uReloj - cuando + 65536.0, 65536.0) / 16.0;
+    float avance = edad / uDuracionVaho;
+    // el vaho regresa en manchas: unas zonas se empañan antes que otras
+    float manchas = bruma(p * 0.012) * 0.7 + ruido(p * 0.06) * 0.3;
+    // los primeros segundos queda limpio; luego el vaho regresa poco a poco
+    float vuelve = smoothstep(0.0, 1.0, (avance - 0.3) / 0.7 * 1.2 + (manchas - 0.5) * 0.7);
+    m = max(m, 1.0 - vuelve);
+  }
   // borde irregular, como de dedo sobre vidrio
   m += (ruido(p * 0.18) - 0.5) * 0.22;
   return smoothstep(0.3, 0.7, m);
