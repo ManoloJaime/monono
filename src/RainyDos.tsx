@@ -159,6 +159,12 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
     const niebla = document.createElement('canvas') // cómo se ve el vaho: la calle lechosa
     const gn = niebla.getContext('2d')!
     const logo = logoMascara
+    const huecos = document.createElement('canvas') // todo lo limpiado de este cuadro
+    const gh = huecos.getContext('2d')!
+    const nitida = document.createElement('canvas') // la calle sin desenfoque, a la medida
+    const gni = nitida.getContext('2d')!
+    const calle = document.createElement('canvas') // la calle recortada con lo limpiado
+    const gc2 = calle.getContext('2d')!
     const foto = new Image()
     foto.src = FOTO
 
@@ -174,7 +180,11 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
     }
     const pintarNiebla = () => {
       niebla.width = innerWidth; niebla.height = innerHeight
+      huecos.width = calle.width = innerWidth; huecos.height = calle.height = innerHeight
       if (!foto.naturalWidth) return
+      nitida.width = innerWidth; nitida.height = innerHeight
+      const sn = Math.max(nitida.width / foto.naturalWidth, nitida.height / foto.naturalHeight)
+      gni.drawImage(foto, (nitida.width - foto.naturalWidth * sn) / 2, (nitida.height - foto.naturalHeight * sn) / 2, foto.naturalWidth * sn, foto.naturalHeight * sn)
       const sf = Math.max(niebla.width / foto.naturalWidth, niebla.height / foto.naturalHeight)
       if ('filter' in gn) {
         // desenfoque de verdad donde el navegador lo permite
@@ -330,23 +340,39 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
       }
       for (let i = gotitas.length - 1; i >= 0; i--) if (gotitas[i].muere) gotitas.splice(i, 1)
 
-      // Pintar: el vaho completo y luego se le quita lo limpiado
-      gv.globalCompositeOperation = 'source-over'
-      gv.clearRect(0, 0, vista.width, vista.height)
-      // el vaho deja ver apenas las gotas de afuera
-      gv.globalAlpha = 0.55
-      gv.drawImage(niebla, 0, 0, vista.width, vista.height)
-      gv.globalAlpha = 1
-      gv.globalCompositeOperation = 'destination-out'
-      gv.drawImage(limpio, 0, 0, vista.width, vista.height)
+      // Lo limpiado: los trazos, las gotitas y el logo, en un solo lienzo
+      gh.globalCompositeOperation = 'source-over'
+      gh.globalAlpha = 1
+      gh.clearRect(0, 0, huecos.width, huecos.height)
+      gh.drawImage(limpio, 0, 0, huecos.width, huecos.height)
       if (r && logoAlfa > 0) {
         const x = r.left - MARGEN.lado * k, y = r.top - MARGEN.arriba * k
         const w = (LETRAS_W + MARGEN.lado * 2) * k, h = (LETRAS_H + MARGEN.arriba + MARGEN.abajo) * k
-        gv.save()
-        gv.beginPath(); gv.rect(x, y, w, h * logoHasta); gv.clip()
-        gv.globalAlpha = logoAlfa
-        gv.drawImage(logo, x, y, w, h)
-        gv.restore()
+        gh.save()
+        gh.beginPath(); gh.rect(x, y, w, h * logoHasta); gh.clip()
+        gh.globalAlpha = logoAlfa
+        gh.drawImage(logo, x, y, w, h)
+        gh.restore()
+      }
+      // Pintar: el vaho completo, se le quita lo limpiado...
+      gv.globalCompositeOperation = 'source-over'
+      gv.clearRect(0, 0, vista.width, vista.height)
+      gv.globalAlpha = 0.55 // el vaho deja ver apenas las gotas de afuera
+      gv.drawImage(niebla, 0, 0, vista.width, vista.height)
+      gv.globalAlpha = 1
+      gv.globalCompositeOperation = 'destination-out'
+      gv.drawImage(huecos, 0, 0)
+      // ...y por lo limpiado se ve la calle nítida (las gotas de afuera se siguen notando un poco)
+      if (nitida.width) {
+        gc2.globalCompositeOperation = 'source-over'
+        gc2.clearRect(0, 0, calle.width, calle.height)
+        gc2.drawImage(nitida, 0, 0)
+        gc2.globalCompositeOperation = 'destination-in'
+        gc2.drawImage(huecos, 0, 0)
+        gv.globalCompositeOperation = 'source-over'
+        gv.globalAlpha = 0.78
+        gv.drawImage(calle, 0, 0)
+        gv.globalAlpha = 1
       }
       // la gotita misma: una perla de agua al frente de cada camino
       gv.globalCompositeOperation = 'source-over'
