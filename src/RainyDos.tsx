@@ -65,7 +65,7 @@ export default function RainyDos({ ranura, aliento }: {
         backgroundBlurSteps: 3,
         mist: true,
         mistColor: [0.4, 0.43, 0.48, 0.32],
-        mistTime: 12,
+        mistTime: 5,
         mistBlurStep: 4,
         dropletsPerSeconds: celular ? 90 : 160,
         evaporate: 24,
