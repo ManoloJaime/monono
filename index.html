@@ -79,11 +79,6 @@
   .proyecto > a:hover .vista,.proyecto > a:focus-visible .vista{border-radius:50%;transform:rotate(-6deg)}
   .proyecto > a:hover h2{color:var(--morado)}
 
-  /* Proyectos en desarrollo: sin enlace y sin vista */
-  .pendiente{display:grid;grid-template-columns:auto 1fr;gap:clamp(16px,3vw,32px);align-items:center;padding:clamp(22px,3.5vh,36px) 0}
-  .pendiente .vista{border:2px dashed var(--lila-linea);background:var(--lila)}
-  .pendiente .vista span{font-size:.8rem;font-weight:800;color:var(--morado);text-align:center;line-height:1.2;padding:0 6px}
-  .pendiente h2{color:var(--gris)}
 
   footer{margin-top:40px;font-size:.95rem;color:var(--gris)}
   footer a{font-weight:800;color:var(--morado)}
@@ -97,7 +92,7 @@
     .lema{font-size:1.1rem}
     .firma{font-size:.85rem}
     main{padding:28px 20px 32px}
-    .proyecto > a,.pendiente{align-items:start}
+    .proyecto > a{align-items:start}
     .vista{width:64px;border-radius:16px}
   }
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -116,7 +111,7 @@
   </header>
 
   <main>
-    <p class="intro">Estos son los proyectos en los que estoy trabajando. Los que ya están en línea se pueden visitar.</p>
+    <p class="intro">Estos son los proyectos que ya están en línea.</p>
 
     <ul class="proyectos">
       <li class="proyecto bajon">
@@ -138,15 +133,6 @@
             <span class="ir">Entrar a Key City</span>
           </div>
         </a>
-      </li>
-      <li class="proyecto">
-        <div class="pendiente">
-          <div class="vista"><span>En camino</span></div>
-          <div>
-            <h2>La Plancha del Barrio</h2>
-            <p>Juego de cocina callejera para celular y navegador. Todavía en la plancha.</p>
-          </div>
-        </div>
       </li>
     </ul>
 
