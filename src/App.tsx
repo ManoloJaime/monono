@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { estado, hayWebGL2, sinMovimiento, radioCuenco, type Modo } from './estado'
 import { limpiar, GROSOR_LOGO } from './vaho'
+import { secar } from './lluvia'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido, lluviaDeFondo } from './sonido'
 
@@ -329,6 +330,7 @@ export default function App() {
       const pts = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e]
       for (const q of pts.length ? pts : [e]) {
         limpiar(antes.x, antes.y, q.clientX, q.clientY, g)
+        secar(antes.x, antes.y, q.clientX, q.clientY, g)
         antes = { x: q.clientX, y: q.clientY }
       }
     }
