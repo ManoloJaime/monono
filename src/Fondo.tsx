@@ -151,7 +151,7 @@ function Logo({ modo }: { modo: Modo }) {
     if (!g) return
     if (!ranura) { g.visible = false; return }
     const r = ranura.getBoundingClientRect()
-    g.visible = estado.modo !== 'rainy' && r.bottom > -200 && r.top < size.height + 200
+    g.visible = estado.modo !== 'rainy' && estado.modo !== 'rainy2' && r.bottom > -200 && r.top < size.height + 200
     if (!g.visible) return
     dt = Math.min(dt, 1 / 20)
 
@@ -440,6 +440,7 @@ function Luces() {
     noodle: { cielo: new THREE.Color('#fff3e0'), suelo: new THREE.Color('#8a4a14'), lado: new THREE.Color('#ffd29a') },
     neon: { cielo: new THREE.Color('#5d7396'), suelo: new THREE.Color('#0a0d15'), lado: new THREE.Color('#58c8ff') },
     rainy: { cielo: new THREE.Color('#c9d2e0'), suelo: new THREE.Color('#2a2e38'), lado: new THREE.Color('#ffffff') },
+    rainy2: { cielo: new THREE.Color('#c9d2e0'), suelo: new THREE.Color('#2a2e38'), lado: new THREE.Color('#ffffff') },
   }), [])
   useFrame((_, dt) => {
     const c = colores[estado.modo]
