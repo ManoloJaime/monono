@@ -78,7 +78,7 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
         mist: true,
         mistColor: [0, 0, 0, 0],
         mistTime: 1,
-        mistBlurStep: 5,
+        mistBlurStep: 3,
         dropletsPerSeconds: celular ? 140 : 240,
         dropletSize: [10, 26],
         spawnSize: celular ? [40, 80] : [50, 110],
@@ -165,7 +165,7 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
     // desenfoque barato para navegadores sin ctx.filter: achicar y volver a agrandar
     const pintarChico = () => {
       const chico = document.createElement('canvas')
-      chico.width = Math.max(8, Math.round(innerWidth / 14)); chico.height = Math.max(8, Math.round(innerHeight / 14))
+      chico.width = Math.max(8, Math.round(innerWidth / 8)); chico.height = Math.max(8, Math.round(innerHeight / 8))
       const gc = chico.getContext('2d')!
       const sc = Math.max(chico.width / foto.naturalWidth, chico.height / foto.naturalHeight)
       gc.drawImage(foto, (chico.width - foto.naturalWidth * sc) / 2, (chico.height - foto.naturalHeight * sc) / 2, foto.naturalWidth * sc, foto.naturalHeight * sc)
@@ -178,7 +178,7 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
       const sf = Math.max(niebla.width / foto.naturalWidth, niebla.height / foto.naturalHeight)
       if ('filter' in gn) {
         // desenfoque de verdad donde el navegador lo permite
-        gn.filter = 'blur(22px)'
+        gn.filter = 'blur(12px)'
         const m = 60 // sin orillas oscuras por el desenfoque
         gn.drawImage(foto, (niebla.width - foto.naturalWidth * sf) / 2 - m, (niebla.height - foto.naturalHeight * sf) / 2 - m, foto.naturalWidth * sf + m * 2, foto.naturalHeight * sf + m * 2)
         gn.filter = 'none'
