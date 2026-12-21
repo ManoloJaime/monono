@@ -19,6 +19,60 @@ export function cambiarSonido(v: boolean) {
   try { localStorage.setItem(CLAVE, v ? 'si' : 'no') } catch { /* nada */ }
   oyentes.forEach(f => f(v))
   if (v) despertar()
+  else pararLluvia()
+}
+
+/* ---------- Lluvia de fondo (modo neón) ---------- */
+let quiereLluvia = false
+let lluviaNodo: { fuente: AudioBufferSourceNode; gan: GainNode } | null = null
+let goteo = 0
+
+function arrancarLluvia() {
+  const c = listo(); if (!c || !maestro || lluviaNodo) return
+  const seg = 3
+  const buf = c.createBuffer(2, c.sampleRate * seg, c.sampleRate)
+  for (let canal = 0; canal < 2; canal++) {
+    const d = buf.getChannelData(canal)
+    let ult = 0
+    for (let i = 0; i < d.length; i++) {
+      // ruido "café": más grave y suave que el blanco, como lluvia tras la ventana
+      const b = Math.random() * 2 - 1
+      ult = (ult + 0.04 * b) / 1.04
+      d[i] = ult * 3.2 + b * 0.08
+    }
+  }
+  const fuente = c.createBufferSource(); fuente.buffer = buf; fuente.loop = true
+  const pasaAltos = c.createBiquadFilter(); pasaAltos.type = 'highpass'; pasaAltos.frequency.value = 180
+  const pasaBajos = c.createBiquadFilter(); pasaBajos.type = 'lowpass'; pasaBajos.frequency.value = 5200
+  const gan = c.createGain(); gan.gain.value = 0.0001
+  fuente.connect(pasaAltos).connect(pasaBajos).connect(gan).connect(maestro)
+  fuente.start()
+  gan.gain.exponentialRampToValueAtTime(0.5, c.currentTime + 2)
+  lluviaNodo = { fuente, gan }
+  const gota = () => {
+    if (!lluviaNodo) return
+    tono(1500 + Math.random() * 2200, 0.03, 0.012 + Math.random() * 0.02, 'sine', 900 + Math.random() * 600)
+    goteo = window.setTimeout(gota, 90 + Math.random() * 600)
+  }
+  gota()
+}
+
+function pararLluvia() {
+  clearTimeout(goteo)
+  if (!lluviaNodo || !ctx) { lluviaNodo = null; return }
+  const { fuente, gan } = lluviaNodo
+  lluviaNodo = null
+  gan.gain.cancelScheduledValues(ctx.currentTime)
+  gan.gain.setValueAtTime(Math.max(gan.gain.value, 0.0001), ctx.currentTime)
+  gan.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1)
+  fuente.stop(ctx.currentTime + 1.1)
+}
+
+/** Enciende o apaga la lluvia de fondo; suena solo si el sonido está activo */
+export function lluviaDeFondo(si: boolean) {
+  quiereLluvia = si
+  if (si && activo) arrancarLluvia()
+  else pararLluvia()
 }
 
 function despertar() {
@@ -30,7 +84,8 @@ function despertar() {
     maestro.gain.value = 0.5
     maestro.connect(ctx.destination)
   }
-  if (ctx.state === 'suspended') ctx.resume()
+  if (ctx.state === 'suspended') ctx.resume().then(() => { if (quiereLluvia && activo) arrancarLluvia() })
+  else if (quiereLluvia && activo) arrancarLluvia()
 }
 
 // El primer gesto del visitante habilita el audio

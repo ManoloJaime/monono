@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { estado, hayWebGL2, sinMovimiento, radioCuenco, type Modo } from './estado'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
-import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido } from './sonido'
+import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido, lluviaDeFondo } from './sonido'
 
 // La escena 3D se carga aparte, para que el contenido aparezca primero
 const Fondo = lazy(() => import('./Fondo'))
@@ -270,6 +270,7 @@ export default function App() {
     document.documentElement.classList.toggle('modo-noodle', modo === 'noodle')
     document.documentElement.classList.toggle('modo-neon', modo === 'neon')
     try { localStorage.setItem(CLAVE_MODO, modo) } catch { /* sin almacenamiento */ }
+    lluviaDeFondo(modo === 'neon')
   }, [modo])
 
   const cambiarModo = (m: Modo) => {
