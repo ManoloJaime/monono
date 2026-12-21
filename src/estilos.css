@@ -138,7 +138,7 @@ footer a:hover { color: var(--perla) }
 .selector-modo button.elegido { background: rgba(250, 241, 255, .9); color: var(--noche); font-weight: 800; box-shadow: var(--halo) }
 
 /* ---------- Modo noodle: un plato de sopa ---------- */
-.modo-noodle .ranura { height: clamp(150px, min(34vh, 46vw), 330px); margin-top: 0 }
+.modo-noodle .ranura { margin-top: 0 } /* mismo tamaño de logo en todos los modos */
 .modo-noodle .orbe .vista {
   box-shadow: 0 0 0 4px #f7efe6, 0 0 0 6px rgba(119, 38, 111, .9), 0 14px 22px rgba(60, 20, 0, .55);
 }
@@ -232,8 +232,8 @@ footer a:hover { color: var(--perla) }
   footer { left: 50%; translate: -50% 0; bottom: 10px }
   .selector-modo button { padding: 6px 11px; font-size: .82rem }
   .modo-noodle .leyenda { bottom: max(36px, env(safe-area-inset-bottom)) }
-  .modo-neon .ranura { height: clamp(150px, 30vh, 240px); margin-top: -14vh }
-  .modo-rainy .ranura { height: clamp(150px, 30vh, 240px); margin-top: -16vh }
+  .modo-neon .ranura { margin-top: -14vh }
+  .modo-rainy .ranura { margin-top: -16vh }
   .selector-modo button { padding: 6px 8px; font-size: .78rem }
   .modo-rainy2 .selector-modo button { padding: 6px 6px; font-size: .72rem }
 }
