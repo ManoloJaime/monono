@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { estado, hayWebGL2, sinMovimiento, radioCuenco, type Modo } from './estado'
+import { limpiar } from './vaho'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido, lluviaDeFondo } from './sonido'
 
@@ -119,6 +120,17 @@ function Orbita({ ranura, activo, setActivo }: {
             el.style.filter = 'none'
             el.style.zIndex = String(esActivo ? 30 : 20)
             barcos.push({ x, y: y - el.offsetHeight * 0.12 })
+          } else if (estado.modo === 'rainy') {
+            // Pegados al vidrio a los lados del logo, cada uno en un círculo sin vaho
+            const lado = i % 2 === 0 ? 1 : -1
+            const estrecho = W < 640
+            const x = estrecho ? cx + lado * W * 0.24 : cx + lado * Math.min(Math.max(r.width * 1.25, 300), W / 2 - 90)
+            const y = (estrecho ? cy + r.height * 0.95 : cy + (i % 2 === 0 ? 0.1 : -0.1) * r.height) + (quieto ? 0 : Math.sin(t * 0.6 + i * 2) * 3)
+            el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${esActivo ? 1.08 : 1})`
+            el.style.opacity = '1'
+            el.style.filter = 'none'
+            el.style.zIndex = String(esActivo ? 30 : 20)
+            barcos.push({ x, y: y - el.offsetHeight * 0.12 })
           } else if (estado.modo === 'neon') {
             // Letreritos colgados de un cable a los lados del letrero, meciéndose con el viento
             const lado = i % 2 === 0 ? 1 : -1
@@ -211,7 +223,7 @@ const CLAVE_MODO = 'monono-modo'
 function modoGuardado(): Modo {
   try {
     const m = localStorage.getItem(CLAVE_MODO)
-    return m === 'noodle' || m === 'neon' ? m : 'etereo'
+    return m === 'noodle' || m === 'neon' || m === 'rainy' ? m : 'etereo'
   } catch { return 'etereo' }
 }
 
@@ -220,6 +232,7 @@ function SelectorModo({ modo, cambiar }: { modo: Modo; cambiar: (m: Modo) => voi
     { valor: 'etereo', texto: 'Etéreo' },
     { valor: 'noodle', texto: 'Noodle' },
     { valor: 'neon', texto: 'Neón' },
+    { valor: 'rainy', texto: 'Rainy' },
   ]
   return (
     <div className="selector-modo" role="radiogroup" aria-label="Modo de presentación">
@@ -269,8 +282,9 @@ export default function App() {
     estado.modo = modo
     document.documentElement.classList.toggle('modo-noodle', modo === 'noodle')
     document.documentElement.classList.toggle('modo-neon', modo === 'neon')
+    document.documentElement.classList.toggle('modo-rainy', modo === 'rainy')
     try { localStorage.setItem(CLAVE_MODO, modo) } catch { /* sin almacenamiento */ }
-    lluviaDeFondo(modo === 'neon')
+    lluviaDeFondo(modo === 'rainy')
   }, [modo])
 
   const cambiarModo = (m: Modo) => {
@@ -290,6 +304,36 @@ export default function App() {
     addEventListener('focusin', fuera)
     return () => { removeEventListener('pointerdown', fuera); removeEventListener('focusin', fuera) }
   }, [])
+
+  // Rainy: dibujar en el vaho arrastrando el dedo o el mouse
+  const [dibujo, setDibujo] = useState(false)
+  useEffect(() => {
+    if (modo !== 'rainy') return
+    let antes: { x: number; y: number } | null = null
+    const bajar = (e: PointerEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('.orbe, button, a, .leyenda')) return
+      antes = { x: e.clientX, y: e.clientY }
+      limpiar(e.clientX, e.clientY, e.clientX + 0.1, e.clientY)
+      setDibujo(true)
+    }
+    const mover = (e: PointerEvent) => {
+      if (!antes) return
+      limpiar(antes.x, antes.y, e.clientX, e.clientY, e.pointerType === 'mouse' ? 30 : 40)
+      antes = { x: e.clientX, y: e.clientY }
+    }
+    const subir = () => { antes = null }
+    addEventListener('pointerdown', bajar)
+    addEventListener('pointermove', mover, { passive: true })
+    addEventListener('pointerup', subir)
+    addEventListener('pointercancel', subir)
+    return () => {
+      removeEventListener('pointerdown', bajar)
+      removeEventListener('pointermove', mover)
+      removeEventListener('pointerup', subir)
+      removeEventListener('pointercancel', subir)
+    }
+  }, [modo])
 
   const separar = () => {
     pedirGiroscopio()
@@ -318,6 +362,7 @@ export default function App() {
         </button>
         <Orbita ranura={ranura} activo={activo} setActivo={setActivo} />
         <Leyenda activo={activo} setActivo={setActivo} />
+        {modo === 'rainy' && <p className={'pista-vaho' + (dibujo || activo !== null ? ' oculta' : '')}>Dibuja en el vidrio</p>}
       </main>
       <footer>
         <a href="https://github.com/ManoloJaime">Código en GitHub</a>

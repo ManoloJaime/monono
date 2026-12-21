@@ -7,6 +7,7 @@ import { estado, sinMovimiento, radioCuenco, type Modo } from './estado'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { FIDEOS, RADIO_FIDEO } from './fideos'
 import { vertice, fragmento, MAX_BARCOS } from './sombreador'
+import { dibujoLogo, MARGEN, prepararTrazo, trazo, empanar, limpiarCirculo } from './vaho'
 
 const FOV = 30
 const tanMedio = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
@@ -149,7 +150,7 @@ function Logo({ modo }: { modo: Modo }) {
     if (!g) return
     if (!ranura) { g.visible = false; return }
     const r = ranura.getBoundingClientRect()
-    g.visible = r.bottom > -200 && r.top < size.height + 200
+    g.visible = estado.modo !== 'rainy' && r.bottom > -200 && r.top < size.height + 200
     if (!g.visible) return
     dt = Math.min(dt, 1 / 20)
 
@@ -254,6 +255,9 @@ function Composicion() {
     samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
   }), [])
 
+  const texDedos = useMemo(() => new THREE.CanvasTexture(dibujoLogo()), [])
+  const texTrazo = useMemo(() => new THREE.CanvasTexture(prepararTrazo(innerWidth, innerHeight)), [])
+
   const { escenaFinal, camaraFinal, material } = useMemo(() => {
     const material = new THREE.ShaderMaterial({
       vertexShader: vertice,
@@ -265,17 +269,22 @@ function Composicion() {
         uCentro: { value: new THREE.Vector2(0, 0) },
         uHalo: { value: 300 },
         uCuenco: { value: 300 },
-        uPesos: { value: new THREE.Vector3(1, 0, 0) },
+        uPesos: { value: new THREE.Vector4(1, 0, 0, 0) },
+        uDedos: { value: null },
+        uDedosRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+        uTrazo: { value: null },
         uBarcos: { value: Array.from({ length: MAX_BARCOS }, () => new THREE.Vector2()) },
         uNBarcos: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
     })
+    material.uniforms.uDedos.value = texDedos
+    material.uniforms.uTrazo.value = texTrazo
     const escenaFinal = new THREE.Scene()
     escenaFinal.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material))
     return { escenaFinal, camaraFinal: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), material }
-  }, [])
+  }, [texDedos, texTrazo])
 
   useEffect(() => {
     const pr = gl.getPixelRatio()
@@ -286,15 +295,30 @@ function Composicion() {
 
   useFrame((s, dt) => {
     const u = material.uniforms
-    const meta = new THREE.Vector3(estado.modo === 'etereo' ? 1 : 0, estado.modo === 'noodle' ? 1 : 0, estado.modo === 'neon' ? 1 : 0)
-    const pesos = u.uPesos.value as THREE.Vector3
+    const m = estado.modo
+    const meta = new THREE.Vector4(m === 'etereo' ? 1 : 0, m === 'noodle' ? 1 : 0, m === 'neon' ? 1 : 0, m === 'rainy' ? 1 : 0)
+    const pesos = u.uPesos.value as THREE.Vector4
     if (quieto) pesos.copy(meta)
     else pesos.lerp(meta, Math.min(dt * 3, 1))
-    if (pesos.distanceTo(meta) < 0.003) pesos.copy(meta)
+    if (pesos.clone().sub(meta).length() < 0.003) pesos.copy(meta)
+
+    // Rainy: el logo escrito en el vaho y lo que limpia el visitante
+    if (pesos.w > 0.001) {
+      const rl = estado.ranuraLogo?.getBoundingClientRect()
+      if (rl) {
+        const k = rl.height / LETRAS_H
+        u.uDedosRect.value.set(rl.left - MARGEN.lado * k, rl.top - MARGEN.arriba * k,
+          rl.width + MARGEN.lado * 2 * k, rl.height + (MARGEN.arriba + MARGEN.abajo) * k)
+      }
+      prepararTrazo(size.width, size.height)
+      if (!quieto) empanar(performance.now())
+      if (m === 'rainy') estado.barcos.forEach(b => limpiarCirculo(b.x, b.y, size.width < 640 ? 44 : 58))
+      if (trazo.cambio) { texTrazo.needsUpdate = true; trazo.cambio = false }
+    }
     u.uCuenco.value = radioCuenco(size.width, size.height)
     const b = estado.barcos.slice(0, MAX_BARCOS)
     b.forEach((p, i) => u.uBarcos.value[i].set(p.x, p.y))
-    u.uNBarcos.value = estado.modo === 'noodle' ? b.length : 0
+    u.uNBarcos.value = estado.modo === 'noodle' ? b.length : 0 // las ondas solo existen en la sopa
     u.uNBarcos.value = Math.min(u.uNBarcos.value, b.length)
     u.uVista.value.set(size.width, size.height)
     if (!quieto) u.uTiempo.value = 12 + s.clock.elapsedTime
@@ -324,6 +348,7 @@ function Luces() {
     etereo: { cielo: new THREE.Color('#fff6ff'), suelo: new THREE.Color('#6b2a6a'), lado: new THREE.Color('#c9a8ff') },
     noodle: { cielo: new THREE.Color('#fff3e0'), suelo: new THREE.Color('#8a4a14'), lado: new THREE.Color('#ffd29a') },
     neon: { cielo: new THREE.Color('#5d7396'), suelo: new THREE.Color('#0a0d15'), lado: new THREE.Color('#58c8ff') },
+    rainy: { cielo: new THREE.Color('#c9d2e0'), suelo: new THREE.Color('#2a2e38'), lado: new THREE.Color('#ffffff') },
   }), [])
   useFrame((_, dt) => {
     const c = colores[estado.modo]
