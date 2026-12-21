@@ -1,11 +1,19 @@
 // Modo rainy: el vaho de la ventana.
-//  · dibujoLogo(): el logo MONONO "escrito con el dedo", con escurridos, en un canvas.
+//  · dibujoLogo(): el logo MONONO "escrito con el dedo". En el canvas, el rojo dice dónde hay
+//    trazo y el verde (dividido entre el rojo) en qué momento del dibujo se traza cada punto,
+//    para poder volver a escribirlo poco a poco después del aliento.
 //  · trazo: lo que el visitante limpia del vaho; se vuelve a empañar poco a poco.
+//  · goteo: gotas que escurren de vez en cuando desde los trazos.
 import { FIDEOS, RADIO_FIDEO } from './fideos'
 import { LETRAS_W, LETRAS_H } from './letras'
 
-/** Márgenes del dibujo del logo, en unidades del SVG (los escurridos salen por abajo) */
-export const MARGEN = { lado: 26, arriba: 26, abajo: 170 }
+/** Márgenes del dibujo del logo, en unidades del SVG */
+export const MARGEN = { lado: 20, arriba: 20, abajo: 20 }
+/** Grosor del trazo del logo, en unidades del SVG */
+export const GROSOR_LOGO = RADIO_FIDEO * 2 * 0.92
+
+/** Puntos de los trazos del logo (unidades del SVG), para que escurran gotas desde ahí */
+export const PUNTOS_LOGO: [number, number][] = FIDEOS.flatMap(l => l.filter((_, i) => i % 3 === 0))
 
 export function dibujoLogo(): HTMLCanvasElement {
   const s = 600 / LETRAS_W
@@ -14,51 +22,25 @@ export function dibujoLogo(): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = W; c.height = H
   const g = c.getContext('2d')!
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
   const X = (x: number) => (x + MARGEN.lado) * s
   const Y = (y: number) => (y + MARGEN.arriba) * s
-  const grosor = RADIO_FIDEO * 2 * 0.92 * s
-
-  // números al azar siempre iguales, para que el dibujo no cambie entre visitas
-  let semilla = 7
-  const azar = () => { semilla = (semilla * 16807) % 2147483647; return semilla / 2147483647 }
-
   g.lineCap = 'round'
   g.lineJoin = 'round'
-  g.strokeStyle = '#fff'
-  g.fillStyle = '#fff'
-  if ('filter' in g) g.filter = 'blur(1.5px)'
+  g.lineWidth = GROSOR_LOGO * s
 
-  // los trazos: dos pasadas un poco desfasadas, como la yema del dedo
-  for (const pasada of [0, 1]) {
-    g.globalAlpha = pasada ? 0.45 : 1
-    g.lineWidth = grosor * (pasada ? 1.08 : 1)
-    for (const linea of FIDEOS) {
-      g.beginPath()
-      linea.forEach(([x, y], i) => {
-        const jx = pasada ? (azar() - 0.5) * 1.6 : 0
-        const jy = pasada ? (azar() - 0.5) * 1.6 : 0
-        if (i === 0) g.moveTo(X(x + jx), Y(y + jy))
-        else g.lineTo(X(x + jx), Y(y + jy))
-      })
-      g.stroke()
+  // largo total, para saber en qué parte del dibujo va cada tramo
+  const largoDe = (l: [number, number][]) => l.reduce((a, p, i) => i ? a + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 0)
+  const total = FIDEOS.reduce((a, l) => a + largoDe(l), 0)
+  let recorrido = 0
+  for (const linea of FIDEOS) {
+    for (let i = 1; i < linea.length; i++) {
+      const [x0, y0] = linea[i - 1], [x1, y1] = linea[i]
+      const avance = Math.min(1, recorrido / total)
+      g.strokeStyle = `rgb(255, ${Math.round(avance * 255)}, 0)`
+      g.beginPath(); g.moveTo(X(x0), Y(y0)); g.lineTo(X(x1), Y(y1)); g.stroke()
+      recorrido += Math.hypot(x1 - x0, y1 - y0)
     }
-  }
-
-  // escurridos: el agua junta escurre hacia abajo desde algunos puntos del trazo
-  g.globalAlpha = 1
-  const puntos = FIDEOS.flat()
-  for (let n = 0; n < 11; n++) {
-    const [x, y] = puntos[Math.floor(azar() * puntos.length)]
-    const largo = (30 + azar() * 120) * s
-    const ancho = (2.2 + azar() * 2.6) * s
-    const x0 = X(x + (azar() - 0.5) * 6)
-    const y0 = Y(y) + grosor * 0.3
-    for (let k = 0; k <= 1; k += 0.02) {
-      const yy = y0 + largo * k
-      const r = ancho * (1 - k * 0.45)
-      g.beginPath(); g.arc(x0 + Math.sin(k * 6 + n) * 1.5 * s, yy, r, 0, Math.PI * 2); g.fill()
-    }
-    g.beginPath(); g.arc(x0, y0 + largo, ancho * 1.5, 0, Math.PI * 2); g.fill()
   }
   return c
 }
@@ -69,7 +51,7 @@ export function dibujoLogo(): HTMLCanvasElement {
    empañar poco a poco, en manchas, sin saltos ni restos grises.
    Se pinta a mano en un arreglo de bytes (no en un canvas) porque el suavizado del
    canvas mezclaría las horas guardadas en los bordes de cada trazo. */
-const ESCALA = 0.5 // a media resolución: el borde lo deshace el ruido del sombreador
+const ESCALA = 0.5
 /** Segundos que tarda un trazo en volver a empañarse por completo */
 export const DURACION_VAHO = 20
 
@@ -81,6 +63,8 @@ export const trazo = {
   cambio: false,
   ultimoTrazo: 0,
   sucio: false,
+  /** Puntos recientes de los trazos del visitante (px CSS y segundos), para el goteo */
+  puntos: [] as { x: number; y: number; t: number }[],
 }
 
 /** Reloj de 16 bits en dieciseisavos de segundo (da la vuelta cada ~68 minutos) */
@@ -115,27 +99,52 @@ function disco(cx: number, cy: number, r: number, t: number) {
 }
 
 /** Limpia el vaho con una línea de (x0,y0) a (x1,y1), en px CSS */
-export function limpiar(x0: number, y0: number, x1: number, y1: number, grosor = 34) {
+export function limpiar(x0: number, y0: number, x1: number, y1: number, grosor: number) {
   const t = reloj16()
-  const r = grosor * ESCALA / 2
+  const r = Math.max(1, grosor * ESCALA / 2)
   const ax = x0 * ESCALA, ay = y0 * ESCALA, bx = x1 * ESCALA, by = y1 * ESCALA
-  const pasos = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (r * 0.4)))
+  const pasos = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (r * 0.5)))
   for (let k = 0; k <= pasos; k++) disco(ax + (bx - ax) * k / pasos, ay + (by - ay) * k / pasos, r, t)
   trazo.cambio = true
   trazo.sucio = true
-  trazo.ultimoTrazo = performance.now()
-}
-
-/** Un círculo siempre limpio (lo usan los proyectos para verse a través del vaho) */
-export function limpiarCirculo(x: number, y: number, r: number) {
-  disco(x * ESCALA, y * ESCALA, r * ESCALA, reloj16())
-  trazo.cambio = true
+  const ahora = performance.now()
+  trazo.ultimoTrazo = ahora
+  const ult = trazo.puntos[trazo.puntos.length - 1]
+  if (!ult || Math.hypot(ult.x - x1, ult.y - y1) > 18) {
+    trazo.puntos.push({ x: x1, y: y1, t: ahora / 1000 })
+    if (trazo.puntos.length > 240) trazo.puntos.shift()
+  }
 }
 
 /** Cuando ya no queda ningún trazo visible, borra todo (para que el reloj al dar la vuelta no los reviva) */
 export function empanar(ahora: number) {
   if (!trazo.sucio || ahora - trazo.ultimoTrazo < (DURACION_VAHO + 4) * 1000) return
   trazo.datos.fill(0)
+  trazo.puntos.length = 0
   trazo.sucio = false
   trazo.cambio = true
+}
+
+/* ---------- Goteo: de vez en cuando una gota escurre desde un trazo ---------- */
+export const MAX_GOTEO = 12
+export interface Gota { x: number; y: number; t0: number; largo: number }
+export const goteo = { gotas: [] as Gota[], siguiente: 0 }
+
+/** Agrega gotas nuevas al azar. puntosLogo: puntos del logo en px CSS */
+export function actualizarGoteo(ahora: number, puntosLogo: [number, number][], hayLogo: boolean) {
+  // quita las que ya se empañaron del todo
+  goteo.gotas = goteo.gotas.filter(g => ahora - g.t0 < DURACION_VAHO + g.largo / 40 + 1)
+  if (ahora < goteo.siguiente) return
+  goteo.siguiente = ahora + 0.9 + Math.random() * 2.6
+  const recientes = trazo.puntos.filter(p => ahora - p.t < DURACION_VAHO * 0.4)
+  const usarVisitante = recientes.length > 0 && (!hayLogo || Math.random() < 0.55)
+  let x: number, y: number
+  if (usarVisitante) {
+    const p = recientes[Math.floor(Math.random() * recientes.length)]
+    x = p.x; y = p.y
+  } else if (hayLogo && puntosLogo.length) {
+    ;[x, y] = puntosLogo[Math.floor(Math.random() * puntosLogo.length)]
+  } else return
+  goteo.gotas.push({ x, y, t0: ahora, largo: 50 + Math.random() * 170 })
+  if (goteo.gotas.length > MAX_GOTEO) goteo.gotas.shift()
 }

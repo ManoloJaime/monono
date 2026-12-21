@@ -9,6 +9,7 @@
 // Encima se mezcla la escena 3D (el logo). Coordenadas en px CSS, origen arriba a la izquierda.
 
 export const MAX_BARCOS = 4
+export const MAX_GOTEO = 12
 
 export const vertice = /* glsl */ `
 varying vec2 vUv;
@@ -27,7 +28,18 @@ uniform vec2 uCentro;    // centro del logo en px CSS
 uniform float uHalo;     // radio del halo (etéreo)
 uniform float uCuenco;   // radio del plato (noodle)
 uniform vec4 uPesos;     // cuánto se ve cada modo: etéreo, noodle, neón, rainy (suman 1)
-uniform sampler2D uDedos;  // el logo dibujado con el dedo (blanco = vaho limpio)
+uniform sampler2D uDedos;  // el logo dibujado con el dedo: rojo = trazo, verde/rojo = orden en que se traza
+uniform float uTrazado;    // hasta qué parte del logo está trazado (0 a 1)
+uniform vec4 uAliento;     // aliento: x, y, radio (px CSS) y fuerza (0 a 1)
+uniform sampler2D uFoto;   // la calle detrás de la ventana
+uniform float uFotoAspecto;
+uniform sampler2D uGotas;  // gotas pegadas al vidrio
+uniform vec4 uGoteo[${MAX_GOTEO}]; // gotas que escurren: x, y, cuándo empezó (s), largo (px)
+uniform int uNGoteo;
+uniform float uAhora;      // segundos
+uniform float uGrosor;     // grosor del trazo del logo en px CSS
+uniform vec3 uOrbes[${MAX_BARCOS}]; // círculos limpios detrás de los proyectos: x, y, radio
+uniform int uNOrbes;
 uniform vec4 uDedosRect;   // dónde va ese dibujo: x, y, ancho, alto en px CSS
 uniform sampler2D uTrazo;  // lo que el visitante limpia: hora del trazo (rojo y verde) y si hay trazo (azul)
 uniform float uReloj;      // reloj actual en 1/16 de segundo, de 0 a 65535
@@ -303,121 +315,141 @@ vec3 resplandor(vec2 uv) {
 }
 
 /* ================= Rainy: ventana empañada con el logo dibujado con el dedo ================= */
-const vec3 VAHO = vec3(0.700, 0.730, 0.780);
+const vec3 VAHO = vec3(0.640, 0.680, 0.730);
 
-// Luces de la ciudad: posición, tamaño y color de cada una (las mismas para la vista borrosa y la nítida)
-vec4 luzCiudad(vec2 id, float capa) {
-  float h = azar(id + capa * 11.0);
-  vec2 o = (vec2(azar(id + 1.3), azar(id + 2.9)) - 0.5) * 0.5;
-  return vec4(o, h, azar(id + 4.4));
+// La foto de la calle cubre toda la ventana (como background-size: cover)
+vec2 uvFoto(vec2 p) {
+  vec2 uv = p / uVista;
+  float aspVista = uVista.x / uVista.y;
+  if (aspVista > uFotoAspecto) uv.y = 0.5 + (uv.y - 0.5) * uFotoAspecto / aspVista;
+  else uv.x = 0.5 + (uv.x - 0.5) * aspVista / uFotoAspecto;
+  return vec2(uv.x, 1.0 - uv.y);
 }
-vec3 colorLuz(float h) {
-  return h < 0.22 ? vec3(1.0, 0.70, 0.38) : h < 0.34 ? vec3(0.55, 0.85, 1.0) : vec3(1.0, 0.86, 0.62);
-}
 
-float cielo01(vec2 p) { return p.y / uVista.y; }
-
-vec3 ciudadBorrosa(vec2 p) {
-  float y = cielo01(p);
-  vec3 c = mix(vec3(0.36, 0.40, 0.48), vec3(0.15, 0.16, 0.20), smoothstep(0.1, 0.95, y));
-  // masas de edificios muy fuera de foco
-  c *= 1.0 - 0.35 * smoothstep(0.35, 0.75, y) * (0.6 + 0.4 * bruma(vec2(p.x * 0.004, 1.0)));
+// Gotas grandes que resbalan solas por el vidrio, como en Rainy Mood.
+// x, y: desvío de la vista dentro de la gota; z: cuánto limpian el vaho; w: brillo
+vec4 resbalan(vec2 p) {
+  float t = uTiempo;
+  vec2 desvio = vec2(0.0);
+  float limpio = 0.0, brillo = 0.0;
   for (int i = 0; i < 2; i++) {
     float fi = float(i);
-    float celda = 150.0 + fi * 110.0;
-    vec2 q = p / celda + fi * 5.3;
-    vec2 id = floor(q);
-    vec4 l = luzCiudad(id, fi);
-    if (l.z > 0.55 || (id.y * celda) < uVista.y * 0.3) continue;
-    float r = 0.14 + 0.18 * l.w;
-    float d = length(fract(q) - 0.5 - l.xy);
-    float disco = smoothstep(r, r * 0.8, d) * (0.8 + 0.2 * smoothstep(r * 0.4, r, d));
-    c += colorLuz(l.z) * disco * 0.16;
+    float ancho = 90.0 + fi * 80.0;
+    float col = floor(p.x / ancho + fi * 0.37);
+    float h = azar(vec2(col, fi * 7.0));
+    if (h > 0.34) continue;
+    float x0 = (col + 0.25 + 0.5 * azar(vec2(col, 3.0 + fi))) * ancho - fi * 0.37 * ancho;
+    float r = 5.0 + 6.0 * azar(vec2(col, 5.0 + fi));
+    float vel = 18.0 + 45.0 * azar(vec2(col, 8.0 + fi));
+    // baja a tirones: se detiene y luego corre
+    float avance = t * vel + 25.0 * sin(t * (0.8 + h) + h * 20.0);
+    float periodo = uVista.y + 400.0;
+    float y0 = mod(avance + h * periodo, periodo) - 200.0;
+    vec2 f = vec2(p.x - x0 - sin(p.y * 0.03 + col) * 3.0, p.y - y0);
+    vec2 fg = f / vec2(r, r * 1.25);
+    float d = length(fg);
+    float dentro = smoothstep(1.0, 0.75, d);
+    desvio += -f * 1.4 * dentro;
+    limpio = max(limpio, dentro);
+    brillo += smoothstep(0.45, 0.0, length(fg + vec2(0.3, 0.35))) * dentro * 0.6;
+    brillo += smoothstep(0.08, 0.0, abs(d - 0.9)) * 0.12;
+    // el camino que deja arriba, que se vuelve a empañar
+    float camino = smoothstep(r * 0.4, r * 0.15, abs(f.x)) * step(f.y, 0.0) * smoothstep(-420.0, -40.0, f.y);
+    limpio = max(limpio, camino * 0.5);
   }
-  return c;
+  return vec4(desvio, limpio, brillo);
 }
 
-vec3 ciudadNitida(vec2 p) {
-  float y = cielo01(p);
-  vec3 c = mix(vec3(0.38, 0.42, 0.50), vec3(0.17, 0.18, 0.22), smoothstep(0.1, 0.95, y));
-  // siluetas de edificios con ventanas encendidas
-  float ancho = 90.0;
-  float col = floor(p.x / ancho);
-  float alto = uVista.y * (0.16 + 0.26 * azar(vec2(col, 3.0)));
-  if (p.y > uVista.y - alto) {
-    vec3 edif = vec3(0.10, 0.11, 0.14) * (0.8 + 0.4 * azar(vec2(col, 7.0)));
-    vec2 v = vec2(fract(p.x / 14.0), fract(p.y / 20.0));
-    vec2 idv = vec2(floor(p.x / 14.0), floor(p.y / 20.0));
-    float ventana = step(0.25, v.x) * step(v.x, 0.75) * step(0.25, v.y) * step(v.y, 0.7);
-    float encendida = step(0.72, azar(idv));
-    edif += vec3(1.0, 0.78, 0.45) * ventana * encendida * 0.55;
-    c = edif;
-  }
-  // las luces enfocadas: puntitos
-  for (int i = 0; i < 2; i++) {
-    float fi = float(i);
-    float celda = 150.0 + fi * 110.0;
-    vec2 q = p / celda + fi * 5.3;
-    vec2 id = floor(q);
-    vec4 l = luzCiudad(id, fi);
-    if (l.z > 0.55 || (id.y * celda) < uVista.y * 0.3) continue;
-    float d = length((fract(q) - 0.5 - l.xy) * celda);
-    c += colorLuz(l.z) * (smoothstep(3.5, 0.0, d) + smoothstep(14.0, 0.0, d) * 0.25);
-  }
-  return c;
-}
-
-// Cuánto se ha limpiado el vaho en este punto: el logo dibujado con el dedo y los trazos del visitante
+// Cuánto se ha limpiado el vaho en este punto
 float limpiado(vec2 p) {
-  vec2 uvL = (p - uDedosRect.xy) / uDedosRect.zw;
   float m = 0.0;
-  if (uvL.x > 0.0 && uvL.x < 1.0 && uvL.y > 0.0 && uvL.y < 1.0) m = texture2D(uDedos, vec2(uvL.x, 1.0 - uvL.y)).r;
 
-  // Trazos del visitante: su edad decide cuánto vaho ha vuelto
+  // el logo escrito con el dedo: se dibuja hasta donde vaya uTrazado
+  vec2 uvL = (p - uDedosRect.xy) / uDedosRect.zw;
+  if (uvL.x > 0.0 && uvL.x < 1.0 && uvL.y > 0.0 && uvL.y < 1.0) {
+    vec4 d = texture2D(uDedos, vec2(uvL.x, 1.0 - uvL.y));
+    float orden = d.g / max(d.r, 0.01);
+    m = d.r * (1.0 - smoothstep(uTrazado - 0.004, uTrazado + 0.004, orden));
+  }
+
+  // los trazos del visitante: su edad decide cuánto vaho ha vuelto
   vec4 tr = texture2D(uTrazo, vec2(p.x / uVista.x, 1.0 - p.y / uVista.y));
   if (tr.b > 0.5) {
     float cuando = floor(tr.r * 255.0 + 0.5) * 256.0 + floor(tr.g * 255.0 + 0.5);
     float edad = mod(uReloj - cuando + 65536.0, 65536.0) / 16.0;
-    float avance = edad / uDuracionVaho;
-    // el vaho regresa en manchas: unas zonas se empañan antes que otras
-    float manchas = bruma(p * 0.012) * 0.7 + ruido(p * 0.06) * 0.3;
-    // los primeros segundos queda limpio; luego el vaho regresa poco a poco
-    float vuelve = smoothstep(0.0, 1.0, (avance - 0.3) / 0.7 * 1.2 + (manchas - 0.5) * 0.7);
+    float manchas = ruido(p * 0.013) * 0.65 + ruido(p * 0.05) * 0.35;
+    float vuelve = smoothstep(0.0, 1.0, (edad / uDuracionVaho - 0.3) / 0.7 * 1.2 + (manchas - 0.5) * 0.7);
     m = max(m, 1.0 - vuelve);
   }
+
+  // gotas que escurren desde los trazos
+  for (int i = 0; i < ${MAX_GOTEO}; i++) {
+    if (i >= uNGoteo) break;
+    vec4 g = uGoteo[i];
+    float dur = g.w / 38.0;
+    float s = clamp((uAhora - g.z) / dur, 0.0, 1.0);
+    s = s + 0.05 * sin(s * 22.0) * (1.0 - s); // a tirones
+    float cabeza = g.y + g.w * s;
+    float dy = p.y - g.y;
+    if (dy < -6.0 || p.y > cabeza + 8.0) continue;
+    float x = g.x + sin(p.y * 0.05 + g.z) * 2.0;
+    float ancho = uGrosor * 0.32 * (1.0 - 0.4 * clamp(dy / g.w, 0.0, 1.0));
+    // la edad de este tramo: cuándo pasó la gota por aquí
+    float paso = g.z + dur * clamp(dy / g.w, 0.0, 1.0);
+    float frescura = 1.0 - smoothstep(uDuracionVaho * 0.3, uDuracionVaho, uAhora - paso);
+    float rastro = smoothstep(ancho, ancho * 0.4, abs(p.x - x)) * frescura;
+    float gota = smoothstep(ancho * 1.9, ancho * 1.2, length(vec2(p.x - x, (p.y - cabeza) * 0.85)));
+    m = max(m, max(rastro, gota * frescura));
+  }
+
+  // un círculo limpio detrás de cada proyecto
+  for (int i = 0; i < ${MAX_BARCOS}; i++) {
+    if (i >= uNOrbes) break;
+    float d = length(p - uOrbes[i].xy);
+    m = max(m, smoothstep(uOrbes[i].z, uOrbes[i].z * 0.75, d));
+  }
+
   // borde irregular, como de dedo sobre vidrio
-  m += (ruido(p * 0.18) - 0.5) * 0.22;
+  m += (ruido(p * 0.2) - 0.5) * 0.2;
   return smoothstep(0.3, 0.7, m);
 }
 
 vec3 rainy(vec2 p, out vec2 desvio) {
-  float l = limpiado(p);
-  // una película de agua deforma un poco lo que se ve por la parte limpia
-  vec2 agua = (vec2(ruido(p * 0.05), ruido(p * 0.05 + 9.0)) - 0.5) * 8.0;
-  // por el vidrio limpio se ve más oscuro y con más contraste que a través del vaho
-  vec3 nitido = ciudadNitida(p + agua) * 0.72;
-  vec3 empanado = mix(ciudadBorrosa(p), VAHO * (0.6 + 0.25 * bruma(p * 0.003)), 0.55);
-  vec3 c = mix(empanado, nitido, l);
-  // el agua que se junta en la orilla del trazo brilla un poco
-  c += vec3(0.85, 0.9, 1.0) * smoothstep(0.15, 0.45, l) * smoothstep(0.75, 0.45, l) * 0.12;
-  // gotitas de condensación: muchas en el vaho, y en fila en el borde de los trazos
-  float borde = smoothstep(0.05, 0.4, l) * smoothstep(0.95, 0.6, l);
-  for (int i = 0; i < 2; i++) {
-    float fi = float(i);
-    float celda = 7.0 + fi * 6.0;
-    vec2 q = p / celda + fi * 4.1;
-    vec2 id = floor(q);
-    float h = azar(id + fi * 2.7);
-    float cuantas = mix(0.22, 0.7, borde) * (1.0 - l * 0.9);
-    if (h > cuantas) continue;
-    vec2 f = fract(q) - 0.5 - (vec2(azar(id + 1.1), azar(id + 2.2)) - 0.5) * 0.5;
-    float r = 0.15 + 0.2 * azar(id + 3.3);
-    float d = length(f);
-    float gota = smoothstep(r, r * 0.6, d);
-    c = mix(c, c * 0.8 + vec3(0.06), gota * 0.6);
-    c += vec3(1.0) * smoothstep(r * 0.4, 0.0, length(f + vec2(r * 0.3))) * gota * 0.35;
+  vec4 rs = resbalan(p);
+  float l = max(limpiado(p), rs.z);
+
+  // el aliento: una nube blanca que crece desde donde tocaste
+  float dA = length(p - uAliento.xy);
+  float aliento = smoothstep(uAliento.z, uAliento.z * 0.45, dA + (ruido(p * 0.02) - 0.5) * uAliento.z * 0.5) * uAliento.w;
+  l *= 1.0 - aliento;
+
+  // detrás del vidrio: la calle; con vaho se ve borrosa, limpia se ve nítida
+  vec2 agua = (vec2(ruido(p * 0.04), ruido(p * 0.04 + 9.0)) - 0.5) * 6.0;
+  vec3 nitida = texture2D(uFoto, uvFoto(p + agua + rs.xy)).rgb * (1.0 + rs.z * 0.15);
+  vec3 borrosa = (texture2D(uFoto, uvFoto(p + vec2( 7.0,  5.0)), 3.8).rgb
+               + texture2D(uFoto, uvFoto(p + vec2(-7.0, -5.0)), 3.8).rgb
+               + texture2D(uFoto, uvFoto(p + vec2(-5.0,  7.0)), 3.8).rgb
+               + texture2D(uFoto, uvFoto(p + vec2( 5.0, -7.0)), 3.8).rgb) * 0.25;
+  vec3 empanado = mix(borrosa * 1.08, VAHO * (0.55 + 0.2 * ruido(p * 0.003)), 0.42);
+  vec3 c = mix(empanado, nitida, l);
+  c += vec3(0.9, 0.95, 1.0) * smoothstep(0.15, 0.45, l) * smoothstep(0.8, 0.45, l) * 0.08;
+  c += vec3(0.95) * rs.w;
+
+  // gotas pegadas al vidrio (la textura de gotas): dentro se ve la calle más nítida y desviada
+  vec2 uvG = p / 620.0;
+  vec4 gt = texture2D(uGotas, uvG);
+  if (gt.a > 0.02) {
+    float aR = texture2D(uGotas, uvG + vec2(2.0 / 1024.0, 0.0)).a;
+    float aU = texture2D(uGotas, uvG + vec2(0.0, 2.0 / 1024.0)).a;
+    vec2 n = vec2(aR - gt.a, aU - gt.a);
+    vec3 dentro = texture2D(uFoto, uvFoto(p - n * 160.0), 1.5).rgb;
+    dentro = mix(dentro, gt.rgb, 0.35);           // los bordes oscuros y brillos de la gota
+    c = mix(c, dentro, gt.a * mix(0.55, 0.85, l));
   }
-  desvio = agua * l;
+
+  // el vaho del aliento, más blanco
+  c = mix(c, VAHO * 1.12, aliento * 0.8);
+  desvio = vec2(0.0);
   return c;
 }
 

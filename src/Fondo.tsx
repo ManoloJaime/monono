@@ -6,8 +6,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { estado, sinMovimiento, radioCuenco, type Modo } from './estado'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { FIDEOS, RADIO_FIDEO } from './fideos'
-import { vertice, fragmento, MAX_BARCOS } from './sombreador'
-import { dibujoLogo, MARGEN, prepararTrazo, trazo, empanar, limpiarCirculo, reloj16, DURACION_VAHO } from './vaho'
+import { vertice, fragmento, MAX_BARCOS, MAX_GOTEO } from './sombreador'
+import { dibujoLogo, MARGEN, prepararTrazo, trazo, empanar, reloj16, DURACION_VAHO, GROSOR_LOGO, PUNTOS_LOGO, goteo, actualizarGoteo } from './vaho'
 
 const FOV = 30
 const tanMedio = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
@@ -256,6 +256,9 @@ function Composicion() {
   }), [])
 
   const texDedos = useMemo(() => new THREE.CanvasTexture(dibujoLogo()), [])
+  // La foto de la calle y las gotas del vidrio se cargan la primera vez que se entra a rainy
+  const imagenes = useRef<{ foto: THREE.Texture; gotas: THREE.Texture } | null>(null)
+  const vacia = useMemo(() => { const t = new THREE.DataTexture(new Uint8Array([40, 44, 52, 255]), 1, 1); t.needsUpdate = true; return t }, [])
   // la hora de cada trazo va en los colores: sin suavizado ni mipmaps, o se mezclan las horas
   const crearTexTrazo = () => {
     prepararTrazo(innerWidth, innerHeight)
@@ -287,6 +290,17 @@ function Composicion() {
         uTrazo: { value: null },
         uReloj: { value: 0 },
         uDuracionVaho: { value: DURACION_VAHO },
+        uTrazado: { value: 1 },
+        uAliento: { value: new THREE.Vector4(0, 0, 1, 0) },
+        uFoto: { value: null },
+        uFotoAspecto: { value: 734 / 913 },
+        uGotas: { value: null },
+        uGoteo: { value: Array.from({ length: MAX_GOTEO }, () => new THREE.Vector4()) },
+        uNGoteo: { value: 0 },
+        uAhora: { value: 0 },
+        uGrosor: { value: 14 },
+        uOrbes: { value: Array.from({ length: MAX_BARCOS }, () => new THREE.Vector3()) },
+        uNOrbes: { value: 0 },
         uBarcos: { value: Array.from({ length: MAX_BARCOS }, () => new THREE.Vector2()) },
         uNBarcos: { value: 0 },
       },
@@ -294,11 +308,13 @@ function Composicion() {
       depthWrite: false,
     })
     material.uniforms.uDedos.value = texDedos
+    material.uniforms.uFoto.value = vacia
+    material.uniforms.uGotas.value = vacia
     material.uniforms.uTrazo.value = texTrazo
     const escenaFinal = new THREE.Scene()
     escenaFinal.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material))
     return { escenaFinal, camaraFinal: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), material }
-  }, [texDedos, texTrazo])
+  }, [texDedos, texTrazo, vacia])
 
   useEffect(() => {
     const pr = gl.getPixelRatio()
@@ -316,18 +332,53 @@ function Composicion() {
     else pesos.lerp(meta, Math.min(dt * 3, 1))
     if (pesos.clone().sub(meta).length() < 0.003) pesos.copy(meta)
 
-    // Rainy: el logo escrito en el vaho y lo que limpia el visitante
+    // Rainy: el logo escrito en el vaho, el aliento, lo que limpia el visitante y el goteo
     if (pesos.w > 0.001) {
+      if (!imagenes.current) {
+        const carga = new THREE.TextureLoader()
+        const foto = carga.load('/img/lluvia-ciudad.webp', t => { u.uFotoAspecto.value = t.image.width / t.image.height; u.uFoto.value = t })
+        const gotas = carga.load('/img/gotas.webp', t => { u.uGotas.value = t })
+        gotas.wrapS = gotas.wrapT = THREE.RepeatWrapping
+        imagenes.current = { foto, gotas }
+      }
+      const ahora = performance.now() / 1000
+      u.uAhora.value = ahora
       const rl = estado.ranuraLogo?.getBoundingClientRect()
+      let puntosLogo: [number, number][] = []
       if (rl) {
         const k = rl.height / LETRAS_H
         u.uDedosRect.value.set(rl.left - MARGEN.lado * k, rl.top - MARGEN.arriba * k,
           rl.width + MARGEN.lado * 2 * k, rl.height + (MARGEN.arriba + MARGEN.abajo) * k)
+        u.uGrosor.value = GROSOR_LOGO * k
+        puntosLogo = PUNTOS_LOGO.map(([x, y]) => [rl.left + x * k, rl.top + y * k] as [number, number])
+
+        // Aliento: la nube crece, borra el logo, se disipa y el logo se vuelve a escribir
+        const A = estado.aliento
+        const tb = ahora - A.t0
+        if (tb >= 0 && tb < 3.2) {
+          const radio = rl.height * 0.95 * (0.35 + 0.65 * THREE.MathUtils.smoothstep(tb, 0, 0.6))
+          const fuerza = THREE.MathUtils.smoothstep(tb, 0, 0.3) * (1 - THREE.MathUtils.smoothstep(tb, 1.2, 3.0))
+          u.uAliento.value.set(A.x, A.y, radio, fuerza)
+          if (tb > 0.4 && estado.trazadoInicio < A.t0) estado.trazadoInicio = A.t0 + 1.1
+        } else u.uAliento.value.w = 0
       }
+      // El logo se escribe trazo a trazo
+      const tt = Math.min(1, Math.max(0, (ahora - estado.trazadoInicio) / 2.8))
+      u.uTrazado.value = estado.trazadoInicio < 0 ? 1 : Math.min(1, tt * tt * (3 - 2 * tt) * 1.02)
+
+      // Gotas que escurren de vez en cuando desde los trazos
+      if (!quieto) actualizarGoteo(ahora, puntosLogo, u.uTrazado.value >= 1 && u.uAliento.value.w < 0.05)
+      goteo.gotas.forEach((g, i) => u.uGoteo.value[i].set(g.x, g.y, g.t0, g.largo))
+      u.uNGoteo.value = goteo.gotas.length
+
+      // Círculos limpios detrás de los proyectos (se calculan en el sombreador: no hay que subir texturas)
+      const orbes = m === 'rainy' ? estado.barcos.slice(0, MAX_BARCOS) : []
+      orbes.forEach((b, i) => u.uOrbes.value[i].set(b.x, b.y, size.width < 640 ? 44 : 58))
+      u.uNOrbes.value = orbes.length
+
       prepararTrazo(size.width, size.height)
       empanar(performance.now())
       u.uReloj.value = reloj16()
-      if (m === 'rainy') estado.barcos.forEach(b => limpiarCirculo(b.x, b.y, size.width < 640 ? 44 : 58))
       const ref = texTrazoRef.current!
       if (ref.version !== trazo.version) {
         // cambió el tamaño de la ventana: textura nueva del tamaño nuevo
@@ -339,6 +390,7 @@ function Composicion() {
         u.uTrazo.value = ref.tex
         trazo.cambio = true
       }
+      // solo se sube la textura cuando el visitante dibujó algo
       if (trazo.cambio) { ref.tex.needsUpdate = true; trazo.cambio = false }
     }
     u.uCuenco.value = radioCuenco(size.width, size.height)
@@ -396,7 +448,7 @@ export default function Fondo({ alListo, modo }: { alListo: () => void; modo: Mo
       <Canvas
         flat
         linear
-        dpr={[1, 1.75]}
+        dpr={[1, 1.5]}
         gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
         camera={{ fov: FOV, position: [0, 0, 1000] }}
         onCreated={() => alListo()}

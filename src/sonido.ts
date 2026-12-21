@@ -150,6 +150,11 @@ export const sonidos = {
     tono(260, 0.18, 0.16, 'triangle', 120)
     ;[0, 0.05, 0.1, 0.15].forEach((r, i) => tono(700 + i * 180, 0.12, 0.06, 'sine', 1100 + i * 160, r))
   },
+  /** Aliento sobre el vidrio: un soplo suave */
+  aliento() {
+    ruido(1.1, 0.16, 900, 350)
+    ruido(0.8, 0.06, 2600, 1200)
+  },
   /** Zumbido eléctrico de neón */
   zumbido() {
     tono(120, 0.35, 0.05, 'sawtooth')

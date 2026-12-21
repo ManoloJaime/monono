@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { estado, hayWebGL2, sinMovimiento, radioCuenco, type Modo } from './estado'
-import { limpiar } from './vaho'
+import { limpiar, GROSOR_LOGO } from './vaho'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido, lluviaDeFondo } from './sonido'
 
@@ -305,22 +305,32 @@ export default function App() {
     return () => { removeEventListener('pointerdown', fuera); removeEventListener('focusin', fuera) }
   }, [])
 
-  // Rainy: dibujar en el vaho arrastrando el dedo o el mouse
+  // Rainy: dibujar en el vaho arrastrando el dedo o el mouse, con el mismo grosor que el logo
   const [dibujo, setDibujo] = useState(false)
   useEffect(() => {
     if (modo !== 'rainy') return
+    estado.trazadoInicio = performance.now() / 1000 + 0.4 // al entrar, el logo se escribe
     let antes: { x: number; y: number } | null = null
+    const grosor = () => {
+      const r = ranura.current?.getBoundingClientRect()
+      return r ? GROSOR_LOGO * r.height / LETRAS_H : 14
+    }
     const bajar = (e: PointerEvent) => {
       const t = e.target as HTMLElement | null
       if (t?.closest?.('.orbe, button, a, .leyenda')) return
       antes = { x: e.clientX, y: e.clientY }
-      limpiar(e.clientX, e.clientY, e.clientX + 0.1, e.clientY)
+      limpiar(e.clientX, e.clientY, e.clientX + 0.1, e.clientY, grosor())
       setDibujo(true)
     }
     const mover = (e: PointerEvent) => {
       if (!antes) return
-      limpiar(antes.x, antes.y, e.clientX, e.clientY, e.pointerType === 'mouse' ? 30 : 40)
-      antes = { x: e.clientX, y: e.clientY }
+      const g = grosor()
+      // los puntos intermedios que el navegador juntó en este evento: el trazo sale más suave
+      const pts = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e]
+      for (const q of pts.length ? pts : [e]) {
+        limpiar(antes.x, antes.y, q.clientX, q.clientY, g)
+        antes = { x: q.clientX, y: q.clientY }
+      }
     }
     const subir = () => { antes = null }
     addEventListener('pointerdown', bajar)
@@ -335,8 +345,17 @@ export default function App() {
     }
   }, [modo])
 
-  const separar = () => {
+  const separar = (e?: React.MouseEvent) => {
     pedirGiroscopio()
+    if (estado.modo === 'rainy') {
+      // aliento sobre el vidrio: borra el logo y luego se vuelve a escribir
+      const r = ranura.current?.getBoundingClientRect()
+      const x = e && e.clientX ? e.clientX : r ? r.left + r.width / 2 : innerWidth / 2
+      const y = e && e.clientY ? e.clientY : r ? r.top + r.height / 2 : innerHeight / 2
+      estado.aliento = { t0: performance.now() / 1000, x, y }
+      sonidos.aliento()
+      return
+    }
     estado.separar++
     if (estado.modo === 'neon') sonidos.zumbido(); else sonidos.separar()
   }
@@ -355,7 +374,7 @@ export default function App() {
       <main className="cielo">
         <h1 className="oculto">Monono</h1>
         <button className="ranura" ref={ranura} type="button" onClick={separar}
-          aria-label="Logo de Monono. Toca para separar las letras">
+          aria-label={modo === 'rainy' ? 'Logo de Monono. Toca para echarle aliento' : 'Logo de Monono. Toca para separar las letras'}>
           {!verLogo && (
             <svg viewBox={`0 0 ${LETRAS_W} ${LETRAS_H}`} aria-hidden="true"><path fill="#fff" fillRule="evenodd" d={LETRAS_D} /></svg>
           )}
