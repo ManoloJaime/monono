@@ -46,7 +46,7 @@ export default function SopaLetras({ ranura }: { ranura: React.RefObject<HTMLBut
       const r = ranura.current?.getBoundingClientRect()
       cx = r ? r.left + r.width / 2 : innerWidth / 2
       cy = r ? r.top + r.height / 2 : innerHeight / 2
-      const n = Math.round(Math.min(70, Math.max(34, R * 0.2)))
+      const n = Math.round(Math.min(60, Math.max(30, R * 0.17)))
       const tam = Math.max(13, R * 0.072)
       // se reparten en el caldo, sin caer sobre el logo
       letras = []
@@ -155,15 +155,15 @@ export default function SopaLetras({ ranura }: { ranura: React.RefObject<HTMLBut
           }
         }
         // no se enciman: se separan un poco
-        for (let i = 0; i < letras.length; i++) {
+        for (let vuelta = 0; vuelta < 2; vuelta++) for (let i = 0; i < letras.length; i++) {
           const a = letras[i]
           for (let j = i + 1; j < letras.length; j++) {
             const b = letras[j]
             const dx = b.x - a.x, dy = b.y - a.y
-            const min = (a.tam + b.tam) * 0.42
+            const min = (a.tam + b.tam) * 0.58
             const d2 = dx * dx + dy * dy
             if (d2 < min * min && d2 > 0.01) {
-              const d = Math.sqrt(d2), s = (min - d) / d * 0.5
+              const d = Math.sqrt(d2), s = (min - d) / d * 0.35
               a.x -= dx * s; a.y -= dy * s; b.x += dx * s; b.y += dy * s
             }
           }
