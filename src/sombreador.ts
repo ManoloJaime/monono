@@ -1,7 +1,7 @@
 // Pasada final con dos fondos, según el modo:
 //  · Etéreo: cielo crepuscular con bruma, halo detrás del logo y motas de luz.
-//  · Noodle: un plato de sopa visto desde arriba, con caldo, gotas de aceite, cebollín,
-//    ondas alrededor de los proyectos que navegan y vapor.
+//  · Noodle: sopa de tomate en un tazón blanco sobre un mantel de cuadros, visto desde arriba,
+//    con ondas alrededor de los proyectos que navegan y vapor. Las letras de pasta van aparte (SopaLetras.tsx).
 //  · Neón: pared de ladrillo mojada de noche, lluvia, gotas en el vidrio y el resplandor
 //    rosa del letrero.
 // (El modo Rainy no usa este sombreador: su lluvia la dibuja raindrop-fx en Rainy.tsx.)
@@ -94,12 +94,13 @@ vec3 etereo(vec2 p) {
 }
 
 /* ================= Noodle ================= */
-const vec3 MESA      = vec3(0.150, 0.055, 0.125);
+const vec3 MANTEL_R  = vec3(0.800, 0.160, 0.170);
+const vec3 MANTEL_B  = vec3(0.975, 0.955, 0.935);
 const vec3 CERAMICA  = vec3(0.965, 0.935, 0.905);
-const vec3 CALDO     = vec3(0.900, 0.580, 0.230);
-const vec3 CALDO_OSC = vec3(0.560, 0.270, 0.080);
-const vec3 ACEITE    = vec3(1.000, 0.820, 0.420);
-const vec3 CEBOLLIN  = vec3(0.470, 0.720, 0.250);
+const vec3 CALDO     = vec3(0.970, 0.470, 0.200);
+const vec3 CALDO_OSC = vec3(0.760, 0.250, 0.090);
+const vec3 ACEITE    = vec3(1.000, 0.640, 0.300);
+const vec3 CEBOLLIN  = vec3(0.330, 0.520, 0.180);
 
 // Ondas que salen de cada proyecto y del logo
 float ondas(vec2 p) {
@@ -124,27 +125,28 @@ vec3 caldo(vec2 p, float d) {
   q += w * 2.5;
   vec3 c = mix(CALDO, CALDO_OSC, smoothstep(R * 0.25, R * 0.98, d));
   c *= 0.9 + 0.2 * bruma(q * 0.012 + 3.0);
-  // gotas de aceite (anillos dorados) y cebollín
+  // textura de sopa de tomate: grumitos más claros y más oscuros, gotitas de aceite y pizcas de hierbas
+  c *= 0.93 + 0.14 * ruido(q * 0.09);
   for (int capa = 0; capa < 2; capa++) {
     float fc = float(capa);
-    float celda = R * (0.11 + 0.06 * fc);
+    float celda = R * (0.035 + 0.05 * fc);
     vec2 g = q / celda + fc * 7.3;
     vec2 id = floor(g);
     vec2 f = fract(g) - 0.5;
     float h = azar(id + fc * 3.1);
     vec2 o = (vec2(azar(id + 1.7), azar(id + 4.2)) - 0.5) * 0.5;
-    float r = (0.12 + 0.22 * azar(id + 8.8)) * (1.0 - fc * 0.3);
     float dd = length(f - o);
-    if (h < (fc < 0.5 ? 0.16 : 0.1)) {
-      float dentro = smoothstep(r, r - 0.04, dd);
+    if (fc < 0.5) {
+      // pimienta y hierbas: puntitos
+      if (h < 0.18) c = mix(c, h < 0.07 ? CEBOLLIN : vec3(0.25, 0.08, 0.04), smoothstep(0.16, 0.08, dd) * 0.75);
+      else if (h > 0.8) c += vec3(0.08, 0.04, 0.0) * smoothstep(0.3, 0.0, dd);
+    } else if (h < 0.12) {
+      // gotitas de aceite: círculos brillantes
+      float r = 0.1 + 0.18 * azar(id + 8.8);
+      float dentro = smoothstep(r, r - 0.05, dd);
       float borde = smoothstep(0.05, 0.0, abs(dd - r + 0.02));
-      c = mix(c, mix(c, ACEITE, 0.25), dentro);
-      c += ACEITE * borde * 0.22;
-    } else if (h > 0.96 && fc < 0.5) {
-      float anillo = smoothstep(0.045, 0.0, abs(dd - 0.17));
-      float centro = smoothstep(0.13, 0.08, dd);
-      c = mix(c, CEBOLLIN * 0.75, centro * 0.6);
-      c = mix(c, CEBOLLIN, anillo);
+      c = mix(c, mix(c, ACEITE, 0.3), dentro);
+      c += vec3(1.0, 0.85, 0.6) * borde * 0.18;
     }
   }
   // ondas: luz y sombra en la superficie
@@ -163,12 +165,31 @@ vec3 sopa(vec2 p) {
   vec2 n = (p - uCentro) / max(d, 1.0);
   vec2 luz = normalize(vec2(-0.6, -0.8));
 
-  // mesa de madera ciruela
-  float veta = bruma(vec2(p.x * 0.003, p.y * 0.05)) * 0.6 + bruma(vec2(p.x * 0.01, p.y * 0.12)) * 0.4;
-  vec3 c = MESA * (0.8 + 0.45 * veta);
+  // mantel de cuadros rojos y blancos (vichy): franjas verticales y horizontales que se cruzan
+  float celdaM = max(34.0, min(uVista.x, uVista.y) * 0.075);
+  vec2 cm = fract(p / celdaM);
+  float fx = smoothstep(0.47, 0.53, cm.x) * smoothstep(1.0, 0.97, cm.x) + smoothstep(0.03, 0.0, cm.x);
+  float fy = smoothstep(0.47, 0.53, cm.y) * smoothstep(1.0, 0.97, cm.y) + smoothstep(0.03, 0.0, cm.y);
+  fx = clamp(fx, 0.0, 1.0); fy = clamp(fy, 0.0, 1.0);
+  vec3 c = MANTEL_B;
+  c = mix(c, mix(MANTEL_B, MANTEL_R, 0.55), max(fx, fy));
+  c = mix(c, MANTEL_R, fx * fy);
+  // trama de la tela y arrugas suaves
+  float trama = azar(floor(p * 0.9)) * 0.5 + 0.5 * sin(p.x * 1.9) * sin(p.y * 1.9);
+  c *= 0.94 + 0.06 * trama;
+  c *= 0.9 + 0.12 * bruma(p * 0.0025 + 5.0);
   // sombra del plato sobre la mesa
   float ds = length(p - uCentro - vec2(R * 0.05, R * 0.08));
-  c *= 1.0 - 0.55 * smoothstep(R * 1.35, R * 1.05, ds);
+  c *= 1.0 - 0.45 * smoothstep(R * 1.55, R * 1.2, ds);
+  // platito blanco debajo del tazón
+  float platoR = R * 1.38;
+  if (d < platoR) {
+    float tp = clamp((d - R * 1.1) / (platoR - R * 1.1), 0.0, 1.0);
+    vec3 plato = CERAMICA * (0.95 + 0.06 * sin(tp * PI)) + vec3(0.05) * cos(tp * PI) * dot(n, luz);
+    plato *= 1.0 - 0.18 * smoothstep(R * 1.2, R * 1.11, ds); // sombra del tazón sobre el plato
+    plato += vec3(1.0) * pow(max(dot(n, luz) * sin(tp * PI), 0.0), 8.0) * 0.35;
+    c = mix(plato, c, smoothstep(platoR - 1.5, platoR + 0.5, d));
+  }
 
   float borde = R * 1.12;
   if (d < borde) {
@@ -176,20 +197,14 @@ vec3 sopa(vec2 p) {
     float t = clamp((d - R) / (borde - R), 0.0, 1.0);
     float alto = sin(t * PI);
     float pend = cos(t * PI); // + hacia adentro, - hacia afuera
-    vec3 cer = CERAMICA * (0.82 + 0.18 * alto) + vec3(0.12) * pend * dot(n, luz);
-    // franja morada con puntos, como un tazón de ramen
-    float franja = smoothstep(0.52, 0.56, t) * smoothstep(0.86, 0.82, t);
-    float ang = atan(n.y, n.x);
-    float punto = smoothstep(0.32, 0.22, length(vec2(fract(ang / (2.0 * PI) * 40.0) - 0.5, (t - 0.69) / 0.09)));
-    cer = mix(cer, MORADO * (0.85 + 0.25 * alto), franja);
-    cer = mix(cer, LILA, punto * franja);
+    vec3 cer = CERAMICA * (0.93 + 0.08 * alto) + vec3(0.07) * pend * dot(n, luz);
     // brillo del esmalte
     cer += vec3(1.0) * pow(max(dot(n, luz) * alto, 0.0), 6.0) * 0.5;
     c = mix(cer, c, smoothstep(borde - 1.5, borde + 0.5, d));
   }
   if (d < R) {
     // pared interior y caldo
-    vec3 pared = CERAMICA * (0.7 + 0.25 * smoothstep(R * 0.93, R, d)) * (0.85 + 0.15 * dot(-n, luz));
+    vec3 pared = CERAMICA * (0.8 + 0.2 * smoothstep(R * 0.93, R, d)) * (0.9 + 0.1 * dot(-n, luz));
     vec3 cal = caldo(p, d);
     c = mix(cal, pared, smoothstep(R * 0.955, R * 0.975, d));
   }

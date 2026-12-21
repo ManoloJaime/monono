@@ -6,6 +6,7 @@ import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido, lluviaDeFondo } 
 // La escena 3D se carga aparte, para que el contenido aparezca primero
 const Fondo = lazy(() => import('./Fondo'))
 const Rainy = lazy(() => import('./Rainy'))
+const SopaLetras = lazy(() => import('./SopaLetras'))
 
 /* ---------- Puntero y giroscopio ---------- */
 function usePuntero() {
@@ -359,6 +360,11 @@ export default function App() {
       {conWebGL && (
         <Suspense fallback={null}>
           <Fondo alListo={() => setEscenaLista(true)} modo={modo} />
+        </Suspense>
+      )}
+      {modo === 'noodle' && verLogo && (
+        <Suspense fallback={null}>
+          <SopaLetras ranura={ranura} />
         </Suspense>
       )}
       {rainyVisto && (
