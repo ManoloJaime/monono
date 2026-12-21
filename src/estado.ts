@@ -26,6 +26,14 @@ export const estado = {
   parpadeo: -10,
   /** Neón: qué tan encendido está el letrero ahora (0 a 1), para la luz que echa en la pared */
   encendido: 1,
+  /** Noodle: la corriente de la sopa (la pone sopa/buenaSopa.ts mientras se ve noodle) */
+  sopa: null as null | {
+    /** velocidad del caldo en px/s en un punto de la ventana */
+    vel(x: number, y: number): [number, number]
+    /** qué tan rápido gira el caldo ahí (rad/s) */
+    giro(x: number, y: number): number
+    cx: number; cy: number; radio: number
+  },
 }
 
 /** Radio del plato de sopa en px CSS: en celular el plato se sale un poco por los lados */

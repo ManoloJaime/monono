@@ -87,6 +87,8 @@ function Orbita({ ranura, activo, setActivo }: {
     const quieto = sinMovimiento()
     let angulo = 0.35
     let vel = 0.12
+    // Noodle: dónde va cada proyecto en la sopa (px, relativo al centro del tazón) y su giro
+    let flotes: { x: number; y: number; rot: number }[] | null = null
     let raf = 0
     let antes = performance.now()
     const cuadro = (ahora: number) => {
@@ -109,12 +111,43 @@ function Orbita({ ranura, activo, setActivo }: {
           const a = angulo + (i * Math.PI * 2) / PROYECTOS.length
           const esActivo = activoRef.current === i
           if (estado.modo === 'noodle') {
-            // Navegan en el caldo: dan vueltas con la corriente y se mecen
+            // Flotan en el caldo: la misma corriente que mueve las letras los lleva y los hace girar
             const R = radioCuenco(W, H)
-            const rr = Math.min(R * 0.66, W / 2 - 52) * (1 + (quieto ? 0 : Math.sin(t * 0.35 + i * 2.4) * 0.06))
-            const x = cx + Math.cos(a * 0.8) * rr
-            const y = cy + Math.sin(a * 0.8) * rr
-            const mece = quieto ? 0 : Math.sin(t * 1.1 + i * 1.7) * 7
+            if (!flotes) flotes = PROYECTOS.map((_, k) => {
+              const ak = 0.35 + (k * Math.PI * 2) / PROYECTOS.length
+              const rr = Math.min(R * 0.62, W / 2 - 52)
+              return { x: Math.cos(ak) * rr, y: Math.sin(ak) * rr, rot: 0 }
+            })
+            const f = flotes[i]
+            const sopa = estado.sopa
+            if (sopa && !quieto && !esActivo) {
+              const [vx, vy] = sopa.vel(cx + f.x, cy + f.y)
+              f.x += vx * dt; f.y += vy * dt
+              f.rot += sopa.giro(cx + f.x, cy + f.y) * 0.5 * dt
+            }
+            // giran un poco con los remolinos, pero el nombre siempre se puede leer
+            f.rot += -f.rot * 0.4 * dt
+            f.rot = Math.max(-0.45, Math.min(0.45, f.rot))
+            // dentro del tazón, sin salirse de la pantalla, sin encimarse con el logo ni entre ellos
+            const radioOrbe = el.offsetWidth / 2 || 50
+            const lim = Math.min((sopa?.radio ?? R) * 0.84 - radioOrbe * 0.6, Math.hypot(W / 2 - radioOrbe, H / 2))
+            const d = Math.hypot(f.x, f.y) || 1
+            if (d > lim) { f.x *= lim / d; f.y *= lim / d }
+            const ex = f.x / (r.width * 0.5 + radioOrbe), ey = f.y / (r.height * 0.5 + radioOrbe * 0.7)
+            const e2 = ex * ex + ey * ey
+            if (e2 < 1) {
+              const e = Math.sqrt(e2) || 0.01
+              f.x += (ex / e) * (1 - e) * 140 * dt; f.y += (ey / e) * (1 - e) * 140 * dt
+            }
+            flotes.forEach((g, j) => {
+              if (j <= i) return
+              const dx = g.x - f.x, dy = g.y - f.y, dd = Math.hypot(dx, dy) || 1, min = radioOrbe * 2.3
+              if (dd < min) { const s = (min - dd) / dd * 0.25; f.x -= dx * s; f.y -= dy * s; g.x += dx * s; g.y += dy * s }
+            })
+            f.x = Math.max(-W / 2 + radioOrbe, Math.min(W / 2 - radioOrbe, f.x))
+            const x = cx + f.x
+            const y = cy + f.y
+            const mece = (quieto ? 0 : Math.sin(t * 1.1 + i * 1.7) * 5) + (f.rot * 180) / Math.PI
             const sube = quieto ? 1 : 1 + Math.sin(t * 1.4 + i) * 0.03
             el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) rotate(${mece.toFixed(2)}deg) scale(${((esActivo ? 1.12 : 1) * sube).toFixed(3)})`
             el.style.opacity = '1'

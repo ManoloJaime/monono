@@ -16,7 +16,7 @@ import { FIDEOS, RADIO_FIDEO } from '../fideos'
 import { LETRAS_H } from '../letras'
 
 export function iniciarSopa(canvas, opciones) {
-  const { centro, radioSopa, rectLogo } = opciones
+  const { centro, radioSopa, rectLogo, exponer } = opciones
   const ctx = canvas.getContext('2d')
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -1132,6 +1132,22 @@ export function iniciarSopa(canvas, opciones) {
   window.addEventListener('pointerup', alSoltar)
   window.addEventListener('resize', resize)
   calm.addEventListener('change', start)
+
+  // Para que otras cosas (los proyectos) floten en el mismo caldo
+  if (exponer) {
+    exponer({
+      vel: function (x, y) {
+        const sx = (x - cx) / soupR, sy = (y - cy) / soupR
+        return [read(u, sx, sy) * soupR, read(v, sx, sy) * soupR]
+      },
+      giro: function (x, y) {
+        return eddy((x - cx) / soupR, (y - cy) / soupR)
+      },
+      get cx() { return cx },
+      get cy() { return cy },
+      get radio() { return soupR },
+    })
+  }
 
   buildBowlGrid()
   pulp.forEach(settlePulp)
