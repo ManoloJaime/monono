@@ -48,6 +48,7 @@ export default function RainyDos({ ranura, aliento }: {
     if (!c) return
     let fx: RaindropFXTipo | null = null
     let vivo = true
+    let bucle = 0
     const escala = () => Math.min(devicePixelRatio || 1, 1.5)
     const ajustar = () => {
       const w = Math.round(innerWidth * escala()), h = Math.round(innerHeight * escala())
@@ -66,17 +67,35 @@ export default function RainyDos({ ranura, aliento }: {
         mistColor: [0.42, 0.45, 0.5, 0.55],
         mistTime: 12,
         mistBlurStep: 4,
-        dropletsPerSeconds: celular ? 300 : 600,
-        spawnLimit: celular ? 600 : 1500,
-        spawnInterval: sinMovimiento() ? [5, 5] : [0.08, 0.16],
+        dropletsPerSeconds: celular ? 150 : 250,
+        spawnLimit: celular ? 400 : 900,
+        spawnInterval: sinMovimiento() ? [5, 5] : [0.12, 0.24],
       } as ConstructorParameters<typeof RaindropFX>[0])
       fx = nuevo
-      await nuevo.start()
+      // La librería avanza 0.03 s por cuadro sin importar los Hz de la
+      // pantalla: a 120 Hz la lluvia iba 4 veces más rápido y saturaba el
+      // vidrio. Llevamos nuestro propio reloj con el tiempo real.
+      const interno = nuevo as unknown as {
+        renderer: { loadAssets(): Promise<void> }
+        update(t: { dt: number; total: number }): void
+      }
+      await interno.renderer.loadAssets()
+      if (!vivo) return
+      let antes = performance.now()
+      const paso = (ahora: number) => {
+        if (!vivo) return
+        const dt = Math.min((ahora - antes) / 1000, 0.05)
+        antes = ahora
+        if (dt > 0) interno.update({ dt, total: ahora / 1000 })
+        bucle = requestAnimationFrame(paso)
+      }
+      bucle = requestAnimationFrame(paso)
     }).catch(() => setError(true))
     addEventListener('resize', ajustar)
     return () => {
       vivo = false
       removeEventListener('resize', ajustar)
+      cancelAnimationFrame(bucle)
       fx?.stop()
     }
   }, [])
