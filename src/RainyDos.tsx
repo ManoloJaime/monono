@@ -62,24 +62,54 @@ export default function RainyDos({ ranura, aliento }: {
       const nuevo = new RaindropFX({
         canvas: c,
         background: FOTO,
-        backgroundBlurSteps: 3,
+        // Como rainymood: dentro de cada gota la calle se ve nítida
+        // (poco desenfoque) y detrás el fondo va muy borroso.
+        backgroundBlurSteps: 1,
         mist: true,
-        mistColor: [0.4, 0.43, 0.48, 0.32],
-        mistTime: 5,
-        mistBlurStep: 4,
-        dropletsPerSeconds: celular ? 90 : 160,
-        evaporate: 24,
-        trailDistance: [30, 55],
-        spawnLimit: celular ? 400 : 900,
-        spawnInterval: sinMovimiento() ? [5, 5] : [0.12, 0.24],
+        mistColor: [0, 0, 0, 0],
+        mistTime: 1,
+        mistBlurStep: 5,
+        dropletsPerSeconds: celular ? 60 : 110,
+        dropletSize: [8, 22],
+        spawnSize: celular ? [30, 60] : [40, 85],
+        spawnLimit: celular ? 260 : 520,
+        spawnInterval: sinMovimiento() ? [5, 5] : [0.1, 0.2],
+        slipRate: 0.25,
+        evaporate: 6,
+        trailDropSize: [0.25, 0.45],
+        trailDistance: [18, 32],
+        raindropShadowOffset: 0.6,
+        raindropDiffuseLight: [0.12, 0.12, 0.12],
+        raindropSpecularLight: [0.6, 0.6, 0.6],
+        raindropSpecularShininess: 128,
       } as ConstructorParameters<typeof RaindropFX>[0])
       fx = nuevo
       // La librería avanza 0.03 s por cuadro sin importar los Hz de la
       // pantalla: a 120 Hz la lluvia iba 4 veces más rápido y saturaba el
       // vidrio. Llevamos nuestro propio reloj con el tiempo real.
+      type Textura = unknown
       const interno = nuevo as unknown as {
-        renderer: { loadAssets(): Promise<void> }
+        renderer: {
+          loadAssets(): Promise<void>
+          drawBackground(): void
+          blurryBackground: Textura
+          mistBackground: Textura
+          options: { mist: boolean }
+        }
         update(t: { dt: number; total: number }): void
+      }
+      // El fondo se pinta con la versión más borrosa y sin la capa de vaho
+      // (que era la que dejaba surcos oscuros); las gotas siguen
+      // refractando la versión casi nítida.
+      const r = interno.renderer
+      const pintarFondo = r.drawBackground.bind(r)
+      r.drawBackground = () => {
+        const nitida = r.blurryBackground
+        r.blurryBackground = r.mistBackground
+        r.options.mist = false
+        pintarFondo()
+        r.options.mist = true
+        r.blurryBackground = nitida
       }
       await interno.renderer.loadAssets()
       if (!vivo) return
