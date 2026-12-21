@@ -1,27 +1,6 @@
 // Estado compartido entre el DOM (React) y la escena WebGL, sin re-renders:
 // la escena lo lee en cada cuadro.
 
-export type TipoVidrio = 'panel' | 'lupa' | 'perilla'
-
-export interface Vidrio {
-  tipo: TipoVidrio
-  /** Elemento del DOM cuyo rectángulo y radio se copian cada cuadro */
-  el?: HTMLElement
-  /** Esmerilado del panel en px (0 = vidrio transparente) */
-  desenfoque?: number
-  /** Se dibuja encima de los demás (la tarjeta que se arrastra) */
-  arriba?: boolean
-  /** Para vidrios sin elemento (la lupa): rectángulo en px CSS */
-  rect?: () => { x: number; y: number; w: number; h: number; r: number; visible: boolean }
-}
-
-export const vidrios = new Set<Vidrio>()
-
-export function registrarVidrio(v: Vidrio) {
-  vidrios.add(v)
-  return () => { vidrios.delete(v) }
-}
-
 export const estado = {
   /** Puntero en px CSS de la ventana */
   px: -9999,
@@ -35,7 +14,6 @@ export const estado = {
   ranuraLogo: null as HTMLElement | null,
   /** Se incrementa para pedir que las letras se separen */
   separar: 0,
-  arrastrando: false,
 }
 
 export const sinMovimiento = () =>

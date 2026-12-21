@@ -1,19 +1,21 @@
 :root {
+  --noche: #1C0A22;
+  --ciruela: #3E1243;
   --morado: #77266F;
-  --ciruela: #2E0B2B;
-  --orquidea: #C24BB4;
-  --blanco: #FFFFFF;
-  --texto-suave: rgba(255, 255, 255, .82);
+  --lila: #D5B0E3;
+  --perla: #FAF1FF;
+  --texto-suave: rgba(250, 241, 255, .78);
+  --halo: 0 0 18px rgba(213, 176, 227, .55), 0 0 48px rgba(213, 176, 227, .25);
 }
 * { box-sizing: border-box; margin: 0 }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; background: #4A1445 }
+html { -webkit-text-size-adjust: 100%; background: var(--noche) }
 body {
   font-family: "M PLUS Rounded 1c", system-ui, sans-serif; font-size: 1.0625rem; line-height: 1.55;
-  color: var(--blanco); min-height: 100vh; overflow-x: hidden;
+  color: var(--perla); min-height: 100svh; overflow: hidden;
 }
 a { color: inherit }
 button { font: inherit; color: inherit }
-:focus-visible { outline: 3px solid var(--blanco); outline-offset: 4px; border-radius: 14px }
+:focus-visible { outline: 2px solid var(--perla); outline-offset: 6px; border-radius: 999px }
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 
 /* ---------- Fondo ---------- */
@@ -22,115 +24,98 @@ button { font: inherit; color: inherit }
 .fondo-css {
   position: fixed; inset: 0; z-index: -2;
   background:
-    radial-gradient(45vmax 45vmax at 15% 10%, rgba(194, 75, 180, .85), transparent 70%),
-    radial-gradient(38vmax 38vmax at 90% 50%, rgba(242, 166, 230, .45), transparent 70%),
-    radial-gradient(40vmax 40vmax at 40% 110%, rgba(59, 14, 55, .9), transparent 70%),
-    radial-gradient(120% 90% at 20% 10%, #8E2E85 0%, var(--morado) 40%, #4A1445 100%);
+    radial-gradient(36vmin 36vmin at 50% 46%, rgba(213, 176, 227, .45), transparent 70%),
+    radial-gradient(60vmax 50vmax at 30% 20%, rgba(119, 38, 111, .5), transparent 70%),
+    linear-gradient(var(--noche), var(--ciruela));
 }
-
-/* ---------- Vidrio ----------
-   Con WebGL el vidrio lo dibuja el lienzo de fondo: aquí solo queda transparente.
-   Sin WebGL (o mientras carga) se usa vidrio esmerilado de CSS. */
-.vidrio {
-  background: rgba(255, 255, 255, .1);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  box-shadow: inset 1.5px 1.5px 0 rgba(255, 255, 255, .5), inset -1px -1px 0 rgba(255, 255, 255, .15), 0 18px 40px rgba(30, 4, 28, .3);
-}
-.con-webgl .vidrio { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none }
 
 /* ---------- Botón de sonido ---------- */
 .boton-sonido {
-  position: fixed; top: max(14px, env(safe-area-inset-top)); right: 14px; z-index: 5;
-  display: flex; align-items: center; gap: 8px; border: 0; cursor: pointer;
-  padding: 10px 16px 10px 12px; border-radius: 999px; font-size: .9rem; font-weight: 500;
+  position: fixed; top: max(14px, env(safe-area-inset-top)); right: 14px; z-index: 50;
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  padding: 8px 14px 8px 10px; border-radius: 999px; font-size: .88rem;
+  background: rgba(250, 241, 255, .06); border: 1px solid rgba(250, 241, 255, .18);
+  color: var(--texto-suave); transition: color .3s, border-color .3s, box-shadow .3s;
 }
-.boton-sonido svg { width: 20px; height: 20px }
+.boton-sonido:hover { color: var(--perla); border-color: rgba(250, 241, 255, .4); box-shadow: var(--halo) }
+.boton-sonido svg { width: 18px; height: 18px }
 
-/* ---------- Portada ---------- */
-.portada { min-height: 100svh; display: grid; place-items: center; padding: 72px 20px 32px }
-.tarjeta-logo {
-  border-radius: clamp(36px, 5vw, 56px); padding: clamp(28px, 5vw, 48px);
-  display: grid; justify-items: center; gap: clamp(28px, 5vw, 40px);
-  width: min(100%, 460px);
-}
+/* ---------- Cielo con el logo al centro ---------- */
+.cielo { position: fixed; inset: 0; display: grid; place-items: center }
 .ranura {
-  height: clamp(200px, 34vh, 290px); aspect-ratio: 282 / 413;
-  background: none; border: 0; padding: 0; cursor: pointer; border-radius: 18px;
+  height: clamp(200px, 38vh, 360px); aspect-ratio: 282 / 413; margin-top: -4vh;
+  background: none; border: 0; padding: 0; cursor: pointer; border-radius: 24px;
 }
-.ranura svg { width: 100%; height: 100%; display: block }
+.ranura svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 0 24px rgba(213, 176, 227, .6)) }
 
-.deslizar {
-  justify-self: stretch; position: relative; height: 72px; border-radius: 999px;
-  background: rgba(46, 11, 43, .35);
-  box-shadow: inset 0 2px 10px rgba(20, 2, 18, .45), inset 0 -1px 0 rgba(255, 255, 255, .15);
-  display: flex; align-items: center; justify-content: center; padding: 0 22px 0 82px;
-  user-select: none; -webkit-user-select: none; touch-action: pan-y;
+/* ---------- Proyectos en órbita ---------- */
+.orbita { position: fixed; inset: 0; pointer-events: none }
+.orbe {
+  position: absolute; left: 0; top: 0; pointer-events: auto;
+  display: grid; justify-items: center; gap: 10px; text-decoration: none;
+  will-change: transform, opacity, filter; -webkit-user-drag: none; user-select: none; -webkit-user-select: none;
+  transform: translate(-200px, -200px);
 }
-.deslizar .pista { font-weight: 500; color: var(--texto-suave); text-align: center; transition: opacity .3s; pointer-events: none }
-.deslizar.listo .pista { opacity: 0 }
-.perilla {
-  position: absolute; left: 8px; top: 8px; width: 56px; height: 56px; border-radius: 50%; border: 0; padding: 0;
-  cursor: grab; display: grid; place-items: center; touch-action: none;
-}
-.perilla svg { width: 22px; height: 22px }
-
-/* ---------- Proyectos ---------- */
-main { max-width: 880px; margin: 0 auto; padding: clamp(48px, 10vh, 120px) 20px 48px; outline: none }
-main > h2 { font-size: clamp(1.9rem, 4vw, 2.8rem); font-weight: 800; line-height: 1.1 }
-main > .intro { color: var(--texto-suave); margin: .5rem 0 clamp(28px, 5vh, 44px); max-width: 46ch }
-.proyectos { list-style: none; padding: 0; display: grid; gap: clamp(18px, 3vw, 28px) }
-.proyecto { border-radius: 34px; cursor: grab; touch-action: pan-y; position: relative; z-index: 1 }
-.proyecto.arrastrando { z-index: 3 }
-/* Mientras se arrastra, la tarjeta tapa el texto de la de abajo */
-.con-webgl .proyecto.arrastrando > a { background: rgba(80, 22, 74, .72); border-radius: 34px }
-.proyecto > a {
-  display: grid; grid-template-columns: auto 1fr; gap: clamp(18px, 3vw, 32px); align-items: center;
-  padding: clamp(18px, 3vw, 28px); text-decoration: none; border-radius: 34px;
-  -webkit-user-drag: none; user-select: none; -webkit-user-select: none;
-}
-.proyecto h3 { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 800; line-height: 1.05 }
-.proyecto p { margin-top: .4rem; max-width: 52ch; color: var(--texto-suave) }
-.ir { display: inline-block; margin-top: .8rem; font-weight: 800; font-size: .95rem;
-  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px }
-
-/* Vista previa de cada proyecto: se anima al pasar el cursor o al enfocar */
+.orbe:focus-visible { outline: none }
+.orbe:focus-visible .vista { outline: 2px solid var(--perla); outline-offset: 6px }
 .vista {
-  width: clamp(84px, 11vw, 132px); aspect-ratio: 1; border-radius: 24px; overflow: hidden; position: relative;
-  box-shadow: 0 8px 20px rgba(20, 2, 18, .35); transition: border-radius .4s ease, transform .4s ease;
+  position: relative; display: block; overflow: hidden; border-radius: 50%;
+  width: clamp(76px, 9vw, 112px); aspect-ratio: 1;
+  box-shadow: 0 0 0 1px rgba(250, 241, 255, .35), var(--halo);
+  transition: box-shadow .5s ease;
 }
+.orbe.activo .vista { box-shadow: 0 0 0 1.5px rgba(250, 241, 255, .8), 0 0 26px rgba(250, 241, 255, .7), 0 0 70px rgba(213, 176, 227, .5) }
 .vista img { position: absolute; display: block; pointer-events: none }
-.proyecto:hover .vista, .proyecto:focus-within .vista { border-radius: 50% }
+.nombre {
+  font-size: .92rem; font-weight: 500; letter-spacing: .02em; white-space: nowrap;
+  color: var(--texto-suave); text-shadow: 0 0 12px rgba(213, 176, 227, .8);
+}
+.orbe.activo .nombre { color: var(--perla) }
 
+/* Vista previa: se anima cuando el proyecto está activo */
 .bajon .vista { background: #141414 }
-.bajon .logo-bajon { width: 78%; left: 11%; top: 11%; transition: opacity .35s, transform .35s }
-.bajon .disco { width: 100%; inset: 0; opacity: 0; transform: scale(.6); transition: opacity .35s, transform .35s }
-.bajon:hover .disco, .bajon:focus-within .disco { opacity: 1; transform: scale(1); animation: girar 1.8s linear infinite }
-.bajon:hover .logo-bajon, .bajon:focus-within .logo-bajon { opacity: 0; transform: scale(1.3) }
+.bajon .logo-bajon { width: 78%; left: 11%; top: 11%; transition: opacity .5s, transform .5s }
+.bajon .disco { width: 100%; inset: 0; opacity: 0; transform: scale(.6); transition: opacity .5s, transform .5s }
+.bajon.activo .disco { opacity: 1; transform: scale(1); animation: girar 1.8s linear infinite }
+.bajon.activo .logo-bajon { opacity: 0; transform: scale(1.3) }
 @keyframes girar { from { rotate: 0deg } to { rotate: 360deg } }
 
 .keycity .vista { background: #23263a }
-.keycity .ciudad { width: 170%; left: -35%; bottom: 0; transition: filter .4s }
+.keycity .ciudad { width: 170%; left: -35%; bottom: 0; transition: filter .5s }
 .keycity .taxi {
-  position: absolute; bottom: 6%; left: -30%; width: 22%; height: 9%; border-radius: 4px 7px 3px 3px;
+  position: absolute; bottom: 8%; left: -30%; width: 22%; height: 9%; border-radius: 4px 7px 3px 3px;
   background: #ffc83d; box-shadow: 0 0 10px rgba(255, 200, 61, .7); opacity: 0;
 }
-.keycity:hover .taxi, .keycity:focus-within .taxi { opacity: 1; animation: taxi 2.4s linear infinite }
-.keycity:hover .ciudad, .keycity:focus-within .ciudad { filter: brightness(1.5) saturate(1.3) }
+.keycity.activo .taxi { opacity: 1; animation: taxi 2.4s linear infinite }
+.keycity.activo .ciudad { filter: brightness(1.5) saturate(1.3) }
 @keyframes taxi { from { left: -30% } to { left: 110% } }
 
-footer { max-width: 880px; margin: 0 auto; padding: 0 20px 48px; color: var(--texto-suave); font-size: .95rem }
-footer a { font-weight: 800; color: var(--blanco) }
+/* ---------- Leyenda ---------- */
+.leyenda {
+  position: fixed; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); z-index: 40;
+  width: min(92vw, 520px); translate: -50% 12px; text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity .6s ease, translate .6s ease;
+}
+.leyenda.visible { opacity: 1; translate: -50% 0; pointer-events: auto }
+.leyenda h2 { font-size: clamp(1.4rem, 2.6vw, 1.9rem); font-weight: 800; line-height: 1.1; text-shadow: 0 0 22px rgba(213, 176, 227, .7) }
+.leyenda p { margin-top: .4rem; color: var(--texto-suave); text-shadow: 0 0 14px rgba(28, 10, 34, .9) }
+.ir {
+  display: inline-block; margin-top: .7rem; font-weight: 800; font-size: .95rem;
+  text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px;
+}
+
+footer { position: fixed; left: 16px; bottom: max(12px, env(safe-area-inset-bottom)); font-size: .8rem; z-index: 20 }
+footer a { color: rgba(250, 241, 255, .5); text-decoration: none }
+footer a:hover { color: var(--perla) }
 
 @media (max-width: 640px) {
-  .ranura { height: clamp(170px, 30vh, 240px) }
-  .deslizar { height: 62px; padding: 0 14px 0 66px }
-  .deslizar .pista { font-size: .86rem }
-  .perilla { width: 46px; height: 46px }
-  .proyecto > a { align-items: start }
-  .vista { width: 64px; border-radius: 16px }
+  .ranura { height: clamp(160px, 28vh, 240px); margin-top: -10vh }
+  .vista { width: 68px }
+  .nombre { font-size: .82rem }
+  .leyenda { bottom: max(44px, env(safe-area-inset-bottom)) }
+  .leyenda p { font-size: .95rem }
+  footer { left: 50%; translate: -50% 0; bottom: 10px }
 }
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto }
   *, *::before, *::after { animation: none !important; transition: none !important }
 }

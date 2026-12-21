@@ -1,22 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
-import { motion, useMotionValue, animate } from 'motion/react'
-import { estado, registrarVidrio, hayWebGL2, sinMovimiento, type TipoVidrio, type Vidrio } from './estado'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { estado, hayWebGL2, sinMovimiento } from './estado'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido } from './sonido'
 
 // La escena 3D se carga aparte, para que el contenido aparezca primero
 const Fondo = lazy(() => import('./Fondo'))
-
-function useVidrio(ref: RefObject<HTMLElement | null>, tipo: TipoVidrio, desenfoque?: number) {
-  const vidrio = useRef<Vidrio | null>(null)
-  useEffect(() => {
-    if (!ref.current) return
-    const v: Vidrio = { tipo, el: ref.current, desenfoque }
-    vidrio.current = v
-    return registrarVidrio(v)
-  }, [ref, tipo, desenfoque])
-  return vidrio
-}
 
 /* ---------- Puntero y giroscopio ---------- */
 function usePuntero() {
@@ -24,13 +12,11 @@ function usePuntero() {
     const mover = (e: PointerEvent) => {
       estado.px = e.clientX
       estado.py = e.clientY
-      estado.punteroDentro = e.pointerType === 'mouse'
       if (!estado.giroscopio) {
         estado.inclX = (e.clientX / innerWidth) * 2 - 1
         estado.inclY = (e.clientY / innerHeight) * 2 - 1
       }
     }
-    const salir = () => { estado.punteroDentro = false }
     const girar = (e: DeviceOrientationEvent) => {
       if (e.gamma == null || e.beta == null) return
       estado.giroscopio = true
@@ -38,13 +24,9 @@ function usePuntero() {
       estado.inclY = Math.max(-1, Math.min(1, (e.beta - 45) / 30))
     }
     addEventListener('pointermove', mover, { passive: true })
-    document.documentElement.addEventListener('pointerleave', salir)
-    addEventListener('blur', salir)
     addEventListener('deviceorientation', girar)
     return () => {
       removeEventListener('pointermove', mover)
-      document.documentElement.removeEventListener('pointerleave', salir)
-      removeEventListener('blur', salir)
       removeEventListener('deviceorientation', girar)
     }
   }, [])
@@ -57,89 +39,6 @@ function pedirGiroscopio() {
   permisoPedido = true
   const DOE = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }
   if (DOE && typeof DOE.requestPermission === 'function') DOE.requestPermission().catch(() => {})
-}
-
-/* ---------- Deslizador ---------- */
-function Deslizar() {
-  const pista = useRef<HTMLDivElement>(null)
-  const perilla = useRef<HTMLButtonElement>(null)
-  const x = useMotionValue(0)
-  const movio = useRef(false)
-  const [listo, setListo] = useState(false)
-  useVidrio(perilla, 'perilla')
-
-  const maximo = () => (pista.current && perilla.current ? pista.current.clientWidth - perilla.current.offsetWidth - 16 : 0)
-  const quieto = sinMovimiento()
-
-  const completar = async () => {
-    setListo(true)
-    sonidos.listo()
-    await animate(x, maximo(), quieto ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 30 })
-    const destino = document.getElementById('proyectos')
-    destino?.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth' })
-    destino?.focus({ preventScroll: true })
-    setTimeout(() => { setListo(false); animate(x, 0, { type: 'spring', stiffness: 260, damping: 22 }) }, 800)
-  }
-
-  return (
-    <div className={'deslizar' + (listo ? ' listo' : '')} ref={pista}>
-      <span className="pista">Desliza para ver los proyectos</span>
-      <motion.button
-        ref={perilla}
-        className="perilla vidrio"
-        type="button"
-        aria-label="Ver los proyectos"
-        style={{ x }}
-        drag="x"
-        dragConstraints={pista}
-        dragElastic={0.04}
-        dragMomentum={false}
-        onPointerDown={() => { movio.current = false }}
-        onDragStart={() => { movio.current = true; estado.arrastrando = true; sonidos.tomar() }}
-        onDragEnd={() => {
-          estado.arrastrando = false
-          if (x.get() > maximo() * 0.7) completar()
-          else { sonidos.soltar(); animate(x, 0, { type: 'spring', stiffness: 420, damping: 24 }) }
-        }}
-        onClick={() => { if (!movio.current) completar() }}
-        whileTap={{ scale: 0.94 }}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-      </motion.button>
-    </div>
-  )
-}
-
-/* ---------- Portada ---------- */
-function Portada({ conWebGL }: { conWebGL: boolean }) {
-  const panel = useRef<HTMLDivElement>(null)
-  const ranura = useRef<HTMLButtonElement>(null)
-  useVidrio(panel, 'panel', 0) // vidrio transparente: el logo se ve nítido detrás
-  useEffect(() => {
-    estado.ranuraLogo = ranura.current
-    return () => { estado.ranuraLogo = null }
-  }, [])
-
-  const separar = () => {
-    pedirGiroscopio()
-    estado.separar++
-    sonidos.separar()
-  }
-
-  return (
-    <header className="portada">
-      <div className="tarjeta-logo vidrio" ref={panel}>
-        <h1 className="oculto">Monono</h1>
-        <button className="ranura" ref={ranura} type="button" onClick={separar}
-          aria-label="Logo de Monono. Toca para separar las letras" onPointerEnter={() => sonidos.toque()}>
-          {!conWebGL && (
-            <svg viewBox={`0 0 ${LETRAS_W} ${LETRAS_H}`} aria-hidden="true"><path fill="#fff" fillRule="evenodd" d={LETRAS_D} /></svg>
-          )}
-        </button>
-        <Deslizar />
-      </div>
-    </header>
-  )
 }
 
 /* ---------- Proyectos ---------- */
@@ -170,51 +69,120 @@ const PROYECTOS: Proyecto[] = [
   },
 ]
 
-function Tarjeta({ p }: { p: Proyecto }) {
-  const ref = useRef<HTMLLIElement>(null)
-  const arrastro = useRef(false)
-  const vidrio = useVidrio(ref, 'panel')
-  const marcar = (si: boolean) => {
-    if (vidrio.current) vidrio.current.arriba = si
-    ref.current?.classList.toggle('arrastrando', si)
-  }
-  const quieto = sinMovimiento()
+/* ---------- Órbita: los proyectos flotan alrededor del logo ----------
+   Giran en un anillo inclinado: cuando pasan por detrás del logo se achican,
+   se desvanecen y se desenfocan; cuando pasan por delante crecen y brillan. */
+function Orbita({ ranura, activo, setActivo }: {
+  ranura: React.RefObject<HTMLButtonElement | null>
+  activo: number | null
+  setActivo: (i: number | null) => void
+}) {
+  const orbes = useRef<(HTMLAnchorElement | null)[]>([])
+  const activoRef = useRef(activo)
+  activoRef.current = activo
+
+  useEffect(() => {
+    const quieto = sinMovimiento()
+    let angulo = 0.35
+    let vel = 0.12
+    let raf = 0
+    let antes = performance.now()
+    const cuadro = (ahora: number) => {
+      const dt = Math.min((ahora - antes) / 1000, 0.05)
+      antes = ahora
+      // Se detiene con suavidad mientras miras un proyecto
+      const objetivoVel = quieto || activoRef.current !== null ? 0 : 0.12
+      vel += (objetivoVel - vel) * Math.min(dt * 2.5, 1)
+      angulo += vel * dt
+
+      const r = ranura.current?.getBoundingClientRect()
+      if (r) {
+        const cx = r.left + r.width / 2
+        const cy = r.top + r.height / 2
+        const W = innerWidth
+        const rx = Math.min(W / 2 - 64, Math.max(r.width * 1.5, 380))
+        const ry = r.height * (W < 640 ? 1.0 : 0.78) // en celular la órbita es más alta que ancha
+        const t = ahora / 1000
+        orbes.current.forEach((el, i) => {
+          if (!el) return
+          const a = angulo + (i * Math.PI * 2) / PROYECTOS.length
+          const z = Math.sin(a) // 1 = al frente (abajo), -1 = detrás (arriba)
+          const flota = quieto ? 0 : Math.sin(t * 0.9 + i * 2.1) * 8
+          const x = cx + Math.cos(a) * rx
+          const y = cy + z * ry + flota
+          const frente = (z + 1) / 2
+          const esActivo = activoRef.current === i
+          const esc = esActivo ? 1.15 : 0.7 + 0.38 * frente
+          el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${esc.toFixed(3)})`
+          el.style.opacity = String(esActivo ? 1 : 0.55 + 0.45 * frente)
+          el.style.filter = esActivo || frente > 0.6 ? 'none' : `blur(${((0.6 - frente) * 4).toFixed(2)}px)`
+          el.style.zIndex = String(esActivo ? 30 : Math.round(10 + frente * 10))
+        })
+      }
+      raf = requestAnimationFrame(cuadro)
+    }
+    raf = requestAnimationFrame(cuadro)
+    return () => cancelAnimationFrame(raf)
+  }, [ranura])
+
+  const tipoPuntero = useRef('mouse')
+  const yaEstabaActivo = useRef(false)
+
   return (
-    <motion.li
-      ref={ref}
-      className={'proyecto vidrio ' + p.clase}
-      drag={!quieto}
-      dragSnapToOrigin
-      dragElastic={0.55}
-      dragTransition={{ bounceStiffness: 260, bounceDamping: 13 }}
-      whileDrag={{ scale: 1.03, cursor: 'grabbing' }}
-      onPointerDown={() => { arrastro.current = false }}
-      onDragStart={() => { arrastro.current = true; estado.arrastrando = true; marcar(true); sonidos.tomar() }}
-      onDragEnd={() => { estado.arrastrando = false; sonidos.soltar() }}
-      onAnimationComplete={() => { if (!estado.arrastrando) marcar(false) }}
-      onDragTransitionEnd={() => marcar(false)}
-      onPointerEnter={() => sonidos.toque()}
-    >
-      <a href={p.url} draggable={false} onClick={e => { if (arrastro.current) e.preventDefault() }}>
-        <div className="vista">{p.vista}</div>
-        <div>
-          <h3>{p.nombre}</h3>
-          <p>{p.texto}</p>
-          <span className="ir">{p.accion}</span>
-        </div>
-      </a>
-    </motion.li>
+    <nav className="orbita" aria-label="Proyectos">
+      {PROYECTOS.map((p, i) => (
+        <a
+          key={p.clase}
+          ref={el => { orbes.current[i] = el }}
+          className={'orbe ' + p.clase + (activo === i ? ' activo' : '')}
+          href={p.url}
+          draggable={false}
+          aria-describedby="leyenda"
+          onPointerEnter={e => { if (e.pointerType === 'mouse') { setActivo(i); sonidos.toque() } }}
+          onPointerLeave={e => { if (e.pointerType === 'mouse') setActivo(null) }}
+          onFocus={() => setActivo(i)}
+          onPointerDown={e => { tipoPuntero.current = e.pointerType; yaEstabaActivo.current = activoRef.current === i }}
+          onClick={e => {
+            // En pantallas táctiles el primer toque muestra la descripción; el segundo abre el proyecto
+            if (tipoPuntero.current !== 'mouse' && !yaEstabaActivo.current) { e.preventDefault(); setActivo(i); sonidos.toque() }
+          }}
+        >
+          <span className="vista">{p.vista}</span>
+          <span className="nombre">{p.nombre}</span>
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+/* ---------- Leyenda: la descripción del proyecto que estás viendo ---------- */
+function Leyenda({ activo, setActivo }: { activo: number | null; setActivo: (i: number | null) => void }) {
+  const [mostrado, setMostrado] = useState<number | null>(activo)
+  useEffect(() => {
+    if (activo !== null) { setMostrado(activo); return }
+    const t = setTimeout(() => setMostrado(null), 900)
+    return () => clearTimeout(t)
+  }, [activo])
+  const p = mostrado !== null ? PROYECTOS[mostrado] : null
+  return (
+    <div id="leyenda" className={'leyenda' + (activo !== null ? ' visible' : '')} aria-live="polite"
+      onPointerEnter={e => { if (e.pointerType === 'mouse' && mostrado !== null) setActivo(mostrado) }}
+      onPointerLeave={e => { if (e.pointerType === 'mouse') setActivo(null) }}>
+      {p && (<>
+        <h2>{p.nombre}</h2>
+        <p>{p.texto}</p>
+        <a className="ir" href={p.url} tabIndex={activo !== null ? 0 : -1}>{p.accion}</a>
+      </>)}
+    </div>
   )
 }
 
 /* ---------- Botón de sonido ---------- */
 function BotonSonido() {
   const [on, setOn] = useState(sonidoActivo())
-  const ref = useRef<HTMLButtonElement>(null)
-  useVidrio(ref, 'panel')
   useEffect(() => alCambiarSonido(setOn), [])
   return (
-    <button ref={ref} className="boton-sonido vidrio" type="button" aria-pressed={on} onClick={() => cambiarSonido(!on)}>
+    <button className="boton-sonido" type="button" aria-pressed={on} onClick={() => cambiarSonido(!on)}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
         {on ? <><path d="M16.5 8.5a5 5 0 0 1 0 7" /><path d="M19 6a8.5 8.5 0 0 1 0 12" /></> : <path d="M17 9l5 6M22 9l-5 6" />}
@@ -227,32 +195,59 @@ function BotonSonido() {
 export default function App() {
   const [conWebGL] = useState(hayWebGL2)
   const [escenaLista, setEscenaLista] = useState(false)
+  const [activo, setActivo] = useState<number | null>(null)
+  const ranura = useRef<HTMLButtonElement>(null)
   usePuntero()
 
   useEffect(() => {
+    estado.ranuraLogo = ranura.current
+    return () => { estado.ranuraLogo = null }
+  }, [])
+
+  useEffect(() => {
     document.documentElement.classList.toggle('con-webgl', conWebGL && escenaLista)
-    document.documentElement.classList.toggle('sin-webgl', !conWebGL)
   }, [conWebGL, escenaLista])
 
+  // Tocar o enfocar fuera de los proyectos cierra la descripción
+  useEffect(() => {
+    const fuera = (e: Event) => {
+      const t = e.target as HTMLElement | null
+      if (!t?.closest?.('.orbe, .leyenda')) setActivo(null)
+    }
+    addEventListener('pointerdown', fuera)
+    addEventListener('focusin', fuera)
+    return () => { removeEventListener('pointerdown', fuera); removeEventListener('focusin', fuera) }
+  }, [])
+
+  const separar = () => {
+    pedirGiroscopio()
+    estado.separar++
+    sonidos.separar()
+  }
+
+  const verLogo = conWebGL && escenaLista
   return (
     <>
-      {!conWebGL || !escenaLista ? <div className="fondo-css" aria-hidden="true" /> : null}
+      {!verLogo && <div className="fondo-css" aria-hidden="true" />}
       {conWebGL && (
         <Suspense fallback={null}>
           <Fondo alListo={() => setEscenaLista(true)} />
         </Suspense>
       )}
       <BotonSonido />
-      <Portada conWebGL={conWebGL && escenaLista} />
-      <main id="proyectos" tabIndex={-1}>
-        <h2>Proyectos</h2>
-        <p className="intro">Estos son los proyectos que ya están en línea. Puedes arrastrarlos.</p>
-        <ul className="proyectos">
-          {PROYECTOS.map(p => <Tarjeta key={p.clase} p={p} />)}
-        </ul>
+      <main className="cielo">
+        <h1 className="oculto">Monono</h1>
+        <button className="ranura" ref={ranura} type="button" onClick={separar}
+          aria-label="Logo de Monono. Toca para separar las letras">
+          {!verLogo && (
+            <svg viewBox={`0 0 ${LETRAS_W} ${LETRAS_H}`} aria-hidden="true"><path fill="#fff" fillRule="evenodd" d={LETRAS_D} /></svg>
+          )}
+        </button>
+        <Orbita ranura={ranura} activo={activo} setActivo={setActivo} />
+        <Leyenda activo={activo} setActivo={setActivo} />
       </main>
       <footer>
-        <p>El código de estos proyectos está en <a href="https://github.com/ManoloJaime">GitHub</a>.</p>
+        <a href="https://github.com/ManoloJaime">Código en GitHub</a>
       </footer>
     </>
   )
