@@ -8,8 +8,6 @@ import { estado, sinMovimiento, radioCuenco, type Modo } from './estado'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { FIDEOS, RADIO_FIDEO } from './fideos'
 import { vertice, fragmento, MAX_BARCOS } from './sombreador'
-import { dibujoLogo, MARGEN, trazo, rastro, Huella, reloj16, DURACION_VAHO, DURACION_RASTRO, GROSOR_LOGO, PUNTOS_LOGO, elegirGoteo } from './vaho'
-import { agua, prepararAgua, avanzarAgua, escurrir } from './lluvia'
 
 const FOV = 30
 const tanMedio = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
@@ -152,7 +150,7 @@ function Logo({ modo }: { modo: Modo }) {
     if (!g) return
     if (!ranura) { g.visible = false; return }
     const r = ranura.getBoundingClientRect()
-    g.visible = estado.modo !== 'rainy' && estado.modo !== 'rainy2' && r.bottom > -200 && r.top < size.height + 200
+    g.visible = estado.modo !== 'rainy' && r.bottom > -200 && r.top < size.height + 200
     if (!g.visible) return
     dt = Math.min(dt, 1 / 20)
 
@@ -274,28 +272,6 @@ function Composicion() {
   }, [])
   useEffect(() => () => bloom.dispose(), [bloom])
 
-  const texDedos = useMemo(() => new THREE.CanvasTexture(dibujoLogo()), [])
-  // La foto de la calle se carga la primera vez que se entra a rainy
-  const imagenes = useRef<{ foto: THREE.Texture } | null>(null)
-  const vacia = useMemo(() => { const t = new THREE.DataTexture(new Uint8Array([40, 44, 52, 255]), 1, 1); t.needsUpdate = true; return t }, [])
-  // Huellas en el vaho (la hora de cada trazo va en los colores): sin suavizado ni mipmaps,
-  // o se mezclan las horas. Se crea otra textura cuando cambia el tamaño de la ventana.
-  const texHuella = (hu: Huella) => {
-    hu.preparar(innerWidth, innerHeight)
-    const t = new THREE.DataTexture(hu.datos, hu.ancho, hu.alto, THREE.RGBAFormat)
-    // los caminos de las gotas van a baja resolución: con suavizado se ven mejor (solo sus orillas mezclan horas)
-    const suave = hu === rastro
-    t.minFilter = suave ? THREE.LinearFilter : THREE.NearestFilter
-    t.magFilter = suave ? THREE.LinearFilter : THREE.NearestFilter
-    t.generateMipmaps = false
-    t.needsUpdate = true
-    return { tex: t, version: hu.version }
-  }
-  const huellas = useRef<{ trazo: { tex: THREE.DataTexture; version: number }; rastro: { tex: THREE.DataTexture; version: number } } | null>(null)
-  if (!huellas.current) huellas.current = { trazo: texHuella(trazo), rastro: texHuella(rastro) }
-  // El agua de la simulación, en un canvas que se sube cada cuadro mientras se ve rainy
-  const texAgua = useRef<{ tex: THREE.CanvasTexture; w: number; h: number } | null>(null)
-
   const { escenaFinal, camaraFinal, material } = useMemo(() => {
     const material = new THREE.ShaderMaterial({
       vertexShader: vertice,
@@ -307,40 +283,20 @@ function Composicion() {
         uCentro: { value: new THREE.Vector2(0, 0) },
         uHalo: { value: 300 },
         uCuenco: { value: 300 },
-        uPesos: { value: new THREE.Vector4(1, 0, 0, 0) },
+        uPesos: { value: new THREE.Vector3(1, 0, 0) },
         uBrillo: { value: null },
         uBloom: { value: 0 },
         uEncendido: { value: 1 },
-        uDedos: { value: null },
-        uDedosRect: { value: new THREE.Vector4(0, 0, 1, 1) },
-        uTrazo: { value: null },
-        uReloj: { value: 0 },
-        uDuracionVaho: { value: DURACION_VAHO },
-        uTrazado: { value: 1 },
-        uAliento: { value: new THREE.Vector4(0, 0, 1, 0) },
-        uFoto: { value: null },
-        uFotoAspecto: { value: 734 / 913 },
-        uAgua: { value: null },
-        uRastro: { value: null },
-        uDuracionRastro: { value: DURACION_RASTRO },
-        uGrosor: { value: 14 },
-        uOrbes: { value: Array.from({ length: MAX_BARCOS }, () => new THREE.Vector3()) },
-        uNOrbes: { value: 0 },
         uBarcos: { value: Array.from({ length: MAX_BARCOS }, () => new THREE.Vector2()) },
         uNBarcos: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
     })
-    material.uniforms.uDedos.value = texDedos
-    material.uniforms.uFoto.value = vacia
-    material.uniforms.uTrazo.value = huellas.current!.trazo.tex
-    material.uniforms.uRastro.value = huellas.current!.rastro.tex
-    material.uniforms.uAgua.value = vacia
     const escenaFinal = new THREE.Scene()
     escenaFinal.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material))
     return { escenaFinal, camaraFinal: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), material }
-  }, [texDedos, vacia])
+  }, [])
 
   useEffect(() => {
     const pr = gl.getPixelRatio()
@@ -353,81 +309,13 @@ function Composicion() {
   useFrame((s, dt) => {
     const u = material.uniforms
     const m = estado.modo
-    const meta = new THREE.Vector4(m === 'etereo' ? 1 : 0, m === 'noodle' ? 1 : 0, m === 'neon' ? 1 : 0, m === 'rainy' ? 1 : 0)
-    const pesos = u.uPesos.value as THREE.Vector4
+    // en rainy los tres van a 0: la lluvia la dibuja raindrop-fx en su propio lienzo
+    const meta = new THREE.Vector3(m === 'etereo' ? 1 : 0, m === 'noodle' ? 1 : 0, m === 'neon' ? 1 : 0)
+    const pesos = u.uPesos.value as THREE.Vector3
     if (quieto) pesos.copy(meta)
     else pesos.lerp(meta, Math.min(dt * 3, 1))
     if (pesos.clone().sub(meta).length() < 0.003) pesos.copy(meta)
 
-    // Rainy: el logo escrito en el vaho, el aliento, lo que limpia el visitante y el goteo
-    if (pesos.w > 0.001) {
-      if (!imagenes.current) {
-        const carga = new THREE.TextureLoader()
-        const foto = carga.load('/img/lluvia-ciudad.webp', t => { u.uFotoAspecto.value = t.image.width / t.image.height; u.uFoto.value = t })
-        imagenes.current = { foto }
-      }
-      const ahora = performance.now() / 1000
-      const rl = estado.ranuraLogo?.getBoundingClientRect()
-      let puntosLogo: [number, number][] = []
-      if (rl) {
-        const k = rl.height / LETRAS_H
-        u.uDedosRect.value.set(rl.left - MARGEN.lado * k, rl.top - MARGEN.arriba * k,
-          rl.width + MARGEN.lado * 2 * k, rl.height + (MARGEN.arriba + MARGEN.abajo) * k)
-        u.uGrosor.value = GROSOR_LOGO * k
-        puntosLogo = PUNTOS_LOGO.map(([x, y]) => [rl.left + x * k, rl.top + y * k] as [number, number])
-
-        // Aliento: la nube crece, borra el logo, se disipa y el logo se vuelve a escribir
-        const A = estado.aliento
-        const tb = ahora - A.t0
-        if (tb >= 0 && tb < 3.2) {
-          const radio = rl.height * 0.95 * (0.35 + 0.65 * THREE.MathUtils.smoothstep(tb, 0, 0.6))
-          const fuerza = THREE.MathUtils.smoothstep(tb, 0, 0.3) * (1 - THREE.MathUtils.smoothstep(tb, 1.2, 3.0))
-          u.uAliento.value.set(A.x, A.y, radio, fuerza)
-          if (tb > 0.4 && estado.trazadoInicio < A.t0) estado.trazadoInicio = A.t0 + 1.1
-        } else u.uAliento.value.w = 0
-      }
-      // El logo se escribe trazo a trazo
-      const tt = Math.min(1, Math.max(0, (ahora - estado.trazadoInicio) / 2.8))
-      u.uTrazado.value = estado.trazadoInicio < 0 ? 1 : Math.min(1, tt * tt * (3 - 2 * tt) * 1.02)
-
-      // La simulación de gotas: avanza, y de vez en cuando escurre una gota desde un trazo
-      const lienzoAgua = prepararAgua(size.width, size.height)
-      agua.alLimpiar = (x0, y0, x1, y1, ancho) => rastro.linea(x0, y0, x1, y1, ancho)
-      if (!quieto) {
-        const punto = elegirGoteo(ahora, puntosLogo, u.uTrazado.value >= 1 && u.uAliento.value.w < 0.05)
-        if (punto) escurrir(punto[0], punto[1], u.uGrosor.value)
-      }
-      avanzarAgua(dt, quieto)
-      if (!texAgua.current || texAgua.current.w !== lienzoAgua.width || texAgua.current.h !== lienzoAgua.height) {
-        texAgua.current?.tex.dispose()
-        const t = new THREE.CanvasTexture(lienzoAgua)
-        t.generateMipmaps = false
-        t.minFilter = THREE.LinearFilter
-        texAgua.current = { tex: t, w: lienzoAgua.width, h: lienzoAgua.height }
-        u.uAgua.value = t
-      }
-      texAgua.current.tex.needsUpdate = true
-
-      // Círculos limpios detrás de los proyectos (se calculan en el sombreador: no hay que subir texturas)
-      const orbes = m === 'rainy' ? estado.barcos.slice(0, MAX_BARCOS) : []
-      orbes.forEach((b, i) => u.uOrbes.value[i].set(b.x, b.y, size.width < 640 ? 44 : 58))
-      u.uNOrbes.value = orbes.length
-
-      // Huellas en el vaho: solo se suben cuando cambian
-      u.uReloj.value = reloj16()
-      const hs = huellas.current!
-      for (const [hu, ref, nombre] of [[trazo, hs.trazo, 'uTrazo'], [rastro, hs.rastro, 'uRastro']] as const) {
-        hu.preparar(size.width, size.height)
-        hu.limpiarViejo(performance.now())
-        if (ref.version !== hu.version) {
-          ref.tex.dispose()
-          const nueva = texHuella(hu)
-          ref.tex = nueva.tex; ref.version = nueva.version
-          u[nombre].value = ref.tex
-        }
-        if (hu.cambio) { ref.tex.needsUpdate = true; hu.cambio = false }
-      }
-    }
     u.uCuenco.value = radioCuenco(size.width, size.height)
     const b = estado.barcos.slice(0, MAX_BARCOS)
     b.forEach((p, i) => u.uBarcos.value[i].set(p.x, p.y))
@@ -489,7 +377,6 @@ function Luces() {
     noodle: { cielo: new THREE.Color('#fff3e0'), suelo: new THREE.Color('#8a4a14'), lado: new THREE.Color('#ffd29a') },
     neon: { cielo: new THREE.Color('#5d7396'), suelo: new THREE.Color('#0a0d15'), lado: new THREE.Color('#58c8ff') },
     rainy: { cielo: new THREE.Color('#c9d2e0'), suelo: new THREE.Color('#2a2e38'), lado: new THREE.Color('#ffffff') },
-    rainy2: { cielo: new THREE.Color('#c9d2e0'), suelo: new THREE.Color('#2a2e38'), lado: new THREE.Color('#ffffff') },
   }), [])
   useFrame((_, dt) => {
     const c = colores[estado.modo]

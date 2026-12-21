@@ -1,10 +1,10 @@
-// Modo "Rainy 2": la lluvia la hace la librería raindrop-fx (MIT, de SardineFish), que simula
-// y dibuja las gotas por su cuenta en su propio canvas WebGL2, con vaho que vuelve.
+// Modo "Rainy": la lluvia la hace la librería raindrop-fx (MIT, de SardineFish), que simula
+// y dibuja las gotas por su cuenta en su propio canvas WebGL2.
 // Las gotas de lluvia están por fuera del vidrio. Por dentro hay vaho: el logo y lo que dibuja
 // el visitante están limpiados en ese vaho con el dedo, y de ahí escurren gotitas.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type RaindropFXTipo from 'raindrop-fx'
-import { dibujoLogo, MARGEN, GROSOR_LOGO, PUNTOS_LOGO } from './vaho'
+import { dibujoLogo, MARGEN, GROSOR_LOGO, PUNTOS_LOGO } from './logoDedo'
 import { LETRAS_W, LETRAS_H } from './letras'
 import { sinMovimiento } from './estado'
 
@@ -32,7 +32,7 @@ function mascaraLogo() {
   return s
 }
 
-export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
+export default function Rainy({ ranura, aliento, activo, alDibujar }: {
   ranura: React.RefObject<HTMLButtonElement | null>
   /** Cambia cada vez que se le echa aliento al logo */
   aliento: number
@@ -401,10 +401,10 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
   }, [activo, ranura, logoMascara])
 
   return (
-    <div className="rainy-dos" aria-hidden="true" style={activo ? undefined : { display: 'none' }}>
-      <canvas ref={lienzo} className="rainy-dos-lienzo" />
-      {error && <div className="rainy-dos-respaldo" />}
-      <canvas ref={vaho} className="rainy-dos-vaho" />
+    <div className="rainy" aria-hidden="true" style={activo ? undefined : { display: 'none' }}>
+      <canvas ref={lienzo} className="rainy-lienzo" />
+      {error && <div className="rainy-respaldo" />}
+      <canvas ref={vaho} className="rainy-vaho" />
     </div>
   )
 }

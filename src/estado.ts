@@ -1,7 +1,7 @@
 // Estado compartido entre el DOM (React) y la escena WebGL, sin re-renders:
 // la escena lo lee en cada cuadro.
 
-export type Modo = 'etereo' | 'noodle' | 'neon' | 'rainy' | 'rainy2'
+export type Modo = 'etereo' | 'noodle' | 'neon' | 'rainy'
 
 export const estado = {
   /** Puntero en px CSS de la ventana */
@@ -20,10 +20,6 @@ export const estado = {
   modo: 'etereo' as Modo,
   /** Posición (px CSS) de cada proyecto que navega en la sopa, para dibujar sus ondas */
   barcos: [] as { x: number; y: number }[],
-  /** Rainy: cuándo (segundos) y dónde se le echó aliento al logo */
-  aliento: { t0: -10, x: 0, y: 0 },
-  /** Rainy: cuándo empezó a escribirse el logo (segundos); -1 = ya está escrito */
-  trazadoInicio: -1,
   /** Neón: usar bloom (UnrealBloomPass de three.js) en vez del resplandor propio */
   bloom: false,
   /** Neón: cuándo (segundos, performance.now) se tocó el letrero para que parpadee */

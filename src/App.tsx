@@ -1,13 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { estado, hayWebGL2, sinMovimiento, radioCuenco, type Modo } from './estado'
-import { limpiar, GROSOR_LOGO } from './vaho'
-import { secar } from './lluvia'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido, lluviaDeFondo } from './sonido'
 
 // La escena 3D se carga aparte, para que el contenido aparezca primero
 const Fondo = lazy(() => import('./Fondo'))
-const RainyDos = lazy(() => import('./RainyDos'))
+const Rainy = lazy(() => import('./Rainy'))
 
 /* ---------- Puntero y giroscopio ---------- */
 function usePuntero() {
@@ -122,7 +120,7 @@ function Orbita({ ranura, activo, setActivo }: {
             el.style.filter = 'none'
             el.style.zIndex = String(esActivo ? 30 : 20)
             barcos.push({ x, y: y - el.offsetHeight * 0.12 })
-          } else if (estado.modo === 'rainy' || estado.modo === 'rainy2') {
+          } else if (estado.modo === 'rainy') {
             // Pegados al vidrio a los lados del logo, cada uno en un círculo sin vaho
             const lado = i % 2 === 0 ? 1 : -1
             const estrecho = W < 640
@@ -225,7 +223,8 @@ const CLAVE_MODO = 'monono-modo'
 function modoGuardado(): Modo {
   try {
     const m = localStorage.getItem(CLAVE_MODO)
-    return m === 'noodle' || m === 'neon' || m === 'rainy' || m === 'rainy2' ? m : 'etereo'
+    if (m === 'rainy2') return 'rainy' // antes había un "Rainy 2": ahora es el único Rainy
+    return m === 'noodle' || m === 'neon' || m === 'rainy' ? m : 'etereo'
   } catch { return 'etereo' }
 }
 
@@ -235,7 +234,6 @@ function SelectorModo({ modo, cambiar }: { modo: Modo; cambiar: (m: Modo) => voi
     { valor: 'noodle', texto: 'Noodle' },
     { valor: 'neon', texto: 'Neón' },
     { valor: 'rainy', texto: 'Rainy' },
-    { valor: 'rainy2', texto: 'Rainy 2' },
   ]
   return (
     <div className="selector-modo" role="radiogroup" aria-label="Modo de presentación">
@@ -307,9 +305,8 @@ export default function App() {
     document.documentElement.classList.toggle('modo-noodle', modo === 'noodle')
     document.documentElement.classList.toggle('modo-neon', modo === 'neon')
     document.documentElement.classList.toggle('modo-rainy', modo === 'rainy')
-    document.documentElement.classList.toggle('modo-rainy2', modo === 'rainy2')
     try { localStorage.setItem(CLAVE_MODO, modo) } catch { /* sin almacenamiento */ }
-    lluviaDeFondo(modo === 'rainy' || modo === 'rainy2')
+    lluviaDeFondo(modo === 'rainy')
   }, [modo])
 
   const cambiarModo = (m: Modo) => {
@@ -330,64 +327,18 @@ export default function App() {
     return () => { removeEventListener('pointerdown', fuera); removeEventListener('focusin', fuera) }
   }, [])
 
-  // Rainy: dibujar en el vaho arrastrando el dedo o el mouse, con el mismo grosor que el logo
+  // Rainy: se puede dibujar en el vaho (lo maneja Rainy.tsx); la pista se esconde al dibujar
   const [dibujo, setDibujo] = useState(false)
-  const [alientoDos, setAlientoDos] = useState(0)
-  // Rainy 2 se monta la primera vez que se entra y ya no se desmonta (ver RainyDos)
-  const [rainyDosVisto, setRainyDosVisto] = useState(modo === 'rainy2')
-  useEffect(() => { if (modo === 'rainy2') setRainyDosVisto(true) }, [modo])
-  useEffect(() => {
-    if (modo !== 'rainy') return
-    estado.trazadoInicio = performance.now() / 1000 + 0.4 // al entrar, el logo se escribe
-    let antes: { x: number; y: number } | null = null
-    const grosor = () => {
-      const r = ranura.current?.getBoundingClientRect()
-      return r ? GROSOR_LOGO * r.height / LETRAS_H : 14
-    }
-    const bajar = (e: PointerEvent) => {
-      const t = e.target as HTMLElement | null
-      if (t?.closest?.('.orbe, button, a, .leyenda')) return
-      antes = { x: e.clientX, y: e.clientY }
-      limpiar(e.clientX, e.clientY, e.clientX + 0.1, e.clientY, grosor())
-      setDibujo(true)
-    }
-    const mover = (e: PointerEvent) => {
-      if (!antes) return
-      const g = grosor()
-      // los puntos intermedios que el navegador juntó en este evento: el trazo sale más suave
-      const pts = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e]
-      for (const q of pts.length ? pts : [e]) {
-        limpiar(antes.x, antes.y, q.clientX, q.clientY, g)
-        secar(antes.x, antes.y, q.clientX, q.clientY, g)
-        antes = { x: q.clientX, y: q.clientY }
-      }
-    }
-    const subir = () => { antes = null }
-    addEventListener('pointerdown', bajar)
-    addEventListener('pointermove', mover, { passive: true })
-    addEventListener('pointerup', subir)
-    addEventListener('pointercancel', subir)
-    return () => {
-      removeEventListener('pointerdown', bajar)
-      removeEventListener('pointermove', mover)
-      removeEventListener('pointerup', subir)
-      removeEventListener('pointercancel', subir)
-    }
-  }, [modo])
+  const [aliento, setAliento] = useState(0)
+  // Rainy se monta la primera vez que se entra y ya no se desmonta (ver Rainy.tsx)
+  const [rainyVisto, setRainyVisto] = useState(modo === 'rainy')
+  useEffect(() => { if (modo === 'rainy') setRainyVisto(true) }, [modo])
 
-  const separar = (e?: React.MouseEvent) => {
+  const separar = () => {
     pedirGiroscopio()
-    if (estado.modo === 'rainy2') {
-      setAlientoDos(n => n + 1)
-      sonidos.aliento()
-      return
-    }
     if (estado.modo === 'rainy') {
-      // aliento sobre el vidrio: borra el logo y luego se vuelve a escribir
-      const r = ranura.current?.getBoundingClientRect()
-      const x = e && e.clientX ? e.clientX : r ? r.left + r.width / 2 : innerWidth / 2
-      const y = e && e.clientY ? e.clientY : r ? r.top + r.height / 2 : innerHeight / 2
-      estado.aliento = { t0: performance.now() / 1000, x, y }
+      // aliento sobre el vidrio: se empaña todo y el logo se vuelve a escribir
+      setAliento(n => n + 1)
       sonidos.aliento()
       return
     }
@@ -410,9 +361,9 @@ export default function App() {
           <Fondo alListo={() => setEscenaLista(true)} modo={modo} />
         </Suspense>
       )}
-      {rainyDosVisto && (
+      {rainyVisto && (
         <Suspense fallback={null}>
-          <RainyDos ranura={ranura} aliento={alientoDos} activo={modo === 'rainy2'} alDibujar={() => setDibujo(true)} />
+          <Rainy ranura={ranura} aliento={aliento} activo={modo === 'rainy'} alDibujar={() => setDibujo(true)} />
         </Suspense>
       )}
       <SelectorModo modo={modo} cambiar={cambiarModo} />
@@ -421,14 +372,14 @@ export default function App() {
       <main className="cielo">
         <h1 className="oculto">Monono</h1>
         <button className="ranura" ref={ranura} type="button" onClick={separar}
-          aria-label={modo === 'rainy' || modo === 'rainy2' ? 'Logo de Monono. Toca para echarle aliento' : modo === 'neon' ? 'Logo de Monono. Toca para que parpadee' : 'Logo de Monono. Toca para separar las letras'}>
+          aria-label={modo === 'rainy' ? 'Logo de Monono. Toca para echarle aliento' : modo === 'neon' ? 'Logo de Monono. Toca para que parpadee' : 'Logo de Monono. Toca para separar las letras'}>
           {!verLogo && (
             <svg viewBox={`0 0 ${LETRAS_W} ${LETRAS_H}`} aria-hidden="true"><path fill="#fff" fillRule="evenodd" d={LETRAS_D} /></svg>
           )}
         </button>
         <Orbita ranura={ranura} activo={activo} setActivo={setActivo} />
         <Leyenda activo={activo} setActivo={setActivo} />
-        {(modo === 'rainy' || modo === 'rainy2') && <p className={'pista-vaho' + (dibujo || activo !== null ? ' oculta' : '')}>Dibuja en el vidrio</p>}
+        {modo === 'rainy' && <p className={'pista-vaho' + (dibujo || activo !== null ? ' oculta' : '')}>Dibuja en el vidrio</p>}
       </main>
       <footer>
         <a href="https://github.com/ManoloJaime">Código en GitHub</a>

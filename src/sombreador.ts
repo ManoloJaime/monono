@@ -4,8 +4,7 @@
 //    ondas alrededor de los proyectos que navegan y vapor.
 //  · Neón: pared de ladrillo mojada de noche, lluvia, gotas en el vidrio y el resplandor
 //    rosa del letrero.
-//  · Rainy: ventana empañada; el logo está dibujado con el dedo sobre el vaho y por ahí
-//    se ve la ciudad nítida. El visitante también puede dibujar.
+// (El modo Rainy no usa este sombreador: su lluvia la dibuja raindrop-fx en Rainy.tsx.)
 // Encima se mezcla la escena 3D (el logo). Coordenadas en px CSS, origen arriba a la izquierda.
 
 export const MAX_BARCOS = 4
@@ -26,25 +25,10 @@ uniform float uTiempo;
 uniform vec2 uCentro;    // centro del logo en px CSS
 uniform float uHalo;     // radio del halo (etéreo)
 uniform float uCuenco;   // radio del plato (noodle)
-uniform vec4 uPesos;     // cuánto se ve cada modo: etéreo, noodle, neón, rainy (suman 1)
+uniform vec3 uPesos;     // cuánto se ve cada modo: etéreo, noodle, neón (en rainy, los tres en 0)
 uniform sampler2D uBrillo; // neón con bloom: el puro resplandor (UnrealBloomPass)
 uniform float uBloom;      // 0 = resplandor propio, 1 = bloom de three.js
 uniform float uEncendido;  // neón: qué tan prendido está el letrero (la luz rosa en la pared lo sigue)
-uniform sampler2D uDedos;  // el logo dibujado con el dedo: rojo = trazo, verde/rojo = orden en que se traza
-uniform float uTrazado;    // hasta qué parte del logo está trazado (0 a 1)
-uniform vec4 uAliento;     // aliento: x, y, radio (px CSS) y fuerza (0 a 1)
-uniform sampler2D uFoto;   // la calle detrás de la ventana
-uniform float uFotoAspecto;
-uniform sampler2D uAgua;   // el agua sobre el vidrio: relieve de las gotas (simulación)
-uniform sampler2D uRastro; // caminos que dejan las gotas: hora en que pasaron
-uniform float uDuracionRastro;
-uniform float uGrosor;     // grosor del trazo del logo en px CSS
-uniform vec3 uOrbes[${MAX_BARCOS}]; // círculos limpios detrás de los proyectos: x, y, radio
-uniform int uNOrbes;
-uniform vec4 uDedosRect;   // dónde va ese dibujo: x, y, ancho, alto en px CSS
-uniform sampler2D uTrazo;  // lo que el visitante limpia: hora del trazo (rojo y verde) y si hay trazo (azul)
-uniform float uReloj;      // reloj actual en 1/16 de segundo, de 0 a 65535
-uniform float uDuracionVaho; // segundos que tarda un trazo en empañarse de nuevo
 uniform vec2 uBarcos[${MAX_BARCOS}];
 uniform int uNBarcos;
 varying vec2 vUv;
@@ -315,116 +299,6 @@ vec3 resplandor(vec2 uv) {
   return acc * 1.0;
 }
 
-/* ================= Rainy: ventana empañada con el logo dibujado con el dedo ================= */
-const vec3 VAHO = vec3(0.640, 0.680, 0.730);
-
-// La foto de la calle cubre toda la ventana (como background-size: cover)
-vec2 uvFoto(vec2 p) {
-  vec2 uv = p / uVista;
-  float aspVista = uVista.x / uVista.y;
-  if (aspVista > uFotoAspecto) uv.y = 0.5 + (uv.y - 0.5) * uFotoAspecto / aspVista;
-  else uv.x = 0.5 + (uv.x - 0.5) * aspVista / uFotoAspecto;
-  return vec2(uv.x, 1.0 - uv.y);
-}
-
-// Edad (segundos) de lo limpiado en una huella con la hora guardada en sus colores; -1 si no hay nada
-float edadHuella(sampler2D huella, vec2 p) {
-  vec4 tr = texture2D(huella, vec2(p.x / uVista.x, 1.0 - p.y / uVista.y));
-  if (tr.b < 0.5) return -1.0;
-  float cuando = floor(tr.r * 255.0 + 0.5) * 256.0 + floor(tr.g * 255.0 + 0.5);
-  return mod(uReloj - cuando + 65536.0, 65536.0) / 16.0;
-}
-
-// Cuánto vaho ha vuelto a algo limpiado hace "edad" segundos, en manchas
-float vahoQueVuelve(vec2 p, float edad, float duracion) {
-  float manchas = ruido(p * 0.013) * 0.65 + ruido(p * 0.05) * 0.35;
-  return smoothstep(0.0, 1.0, (edad / duracion - 0.3) / 0.7 * 1.2 + (manchas - 0.5) * 0.7);
-}
-
-// Cuánto se ha limpiado el vaho en este punto
-float limpiado(vec2 p) {
-  float m = 0.0;
-
-  // el logo escrito con el dedo: se dibuja hasta donde vaya uTrazado
-  vec2 uvL = (p - uDedosRect.xy) / uDedosRect.zw;
-  if (uvL.x > 0.0 && uvL.x < 1.0 && uvL.y > 0.0 && uvL.y < 1.0) {
-    vec4 d = texture2D(uDedos, vec2(uvL.x, 1.0 - uvL.y));
-    float orden = d.g / max(d.r, 0.01);
-    m = d.r * (1.0 - smoothstep(uTrazado - 0.004, uTrazado + 0.004, orden));
-  }
-
-  // lo que dibujó el visitante y los caminos de las gotas: su edad decide cuánto vaho ha vuelto
-  float e = edadHuella(uTrazo, p);
-  if (e >= 0.0) m = max(m, 1.0 - vahoQueVuelve(p, e, uDuracionVaho));
-  e = edadHuella(uRastro, p);
-  if (e >= 0.0) m = max(m, (1.0 - vahoQueVuelve(p, e, uDuracionRastro)) * 0.55);
-
-  // un círculo limpio detrás de cada proyecto
-  for (int i = 0; i < ${MAX_BARCOS}; i++) {
-    if (i >= uNOrbes) break;
-    float d = length(p - uOrbes[i].xy);
-    m = max(m, 1.0 - smoothstep(uOrbes[i].z * 0.75, uOrbes[i].z, d));
-  }
-
-  // borde irregular, como de dedo sobre vidrio
-  m += (ruido(p * 0.2) - 0.5) * 0.2;
-  return smoothstep(0.3, 0.7, m);
-}
-
-vec3 rainy(vec2 p, out vec2 desvio) {
-  float l = limpiado(p);
-
-  // el aliento: una nube blanca que crece desde donde tocaste
-  float dA = length(p - uAliento.xy);
-  float aliento = (1.0 - smoothstep(uAliento.z * 0.45, uAliento.z, dA + (ruido(p * 0.02) - 0.5) * uAliento.z * 0.5)) * uAliento.w;
-  l *= 1.0 - aliento;
-
-  // detrás del vidrio: la calle; con vaho se ve borrosa, limpia se ve nítida
-  vec2 agua = (vec2(ruido(p * 0.04), ruido(p * 0.04 + 9.0)) - 0.5) * 5.0;
-  vec3 nitida = texture2D(uFoto, uvFoto(p + agua)).rgb;
-  vec3 borrosa = (texture2D(uFoto, uvFoto(p + vec2( 7.0,  5.0)), 3.8).rgb
-               + texture2D(uFoto, uvFoto(p + vec2(-7.0, -5.0)), 3.8).rgb
-               + texture2D(uFoto, uvFoto(p + vec2(-5.0,  7.0)), 3.8).rgb
-               + texture2D(uFoto, uvFoto(p + vec2( 5.0, -7.0)), 3.8).rgb) * 0.25;
-  vec3 empanado = mix(borrosa * 1.08, VAHO * (0.55 + 0.2 * ruido(p * 0.003)), 0.42);
-  vec3 c = mix(empanado, nitida, l);
-  // el agua que se junta en la orilla de los trazos brilla un poco
-  c += vec3(0.9, 0.95, 1.0) * smoothstep(0.15, 0.45, l) * smoothstep(0.8, 0.45, l) * 0.08;
-
-  // ---- El agua sobre el vidrio (la simulación) ----
-  // rojo/verde: inclinación de la superficie; azul: grosor; alfa: dónde hay agua.
-  // Umbral sobre el alfa: los bordes suaves de gotas vecinas se suman y se funden en una sola forma.
-  vec2 uvA = vec2(p.x / uVista.x, 1.0 - p.y / uVista.y);
-  vec4 w = texture2D(uAgua, uvA);
-  float hay = smoothstep(0.42, 0.58, w.a);
-  if (hay > 0.0) {
-    vec2 n = (w.rg - 0.5) * 2.0;       // hacia dónde se inclina (en px de pantalla, y hacia abajo)
-    float grosor = w.b;
-    vec3 N = normalize(vec3(n, 0.35 + grosor * 1.2));
-    // lente: dentro de la gota se ve la calle de cabeza y nítida
-    vec3 dentro = texture2D(uFoto, uvFoto(p - n * (22.0 + grosor * 40.0)), 0.4).rgb;
-    dentro = dentro * 1.08 + 0.03;
-    // borde oscuro, sobre todo del lado de donde viene la luz
-    vec2 luz2 = normalize(vec2(-0.75, -0.65));
-    float borde = 1.0 - N.z;
-    dentro *= 1.0 - borde * (0.22 + 0.38 * smoothstep(-0.2, 0.9, dot(normalize(n + 1e-4), luz2)));
-    // la luz que atraviesa se junta del lado contrario
-    dentro += vec3(0.92, 0.96, 1.0) * borde * smoothstep(-0.1, 0.9, dot(normalize(n + 1e-4), -luz2)) * 0.35;
-    // punto de luz
-    vec3 L = normalize(vec3(-0.55, -0.6, 0.6));
-    float brillo = pow(max(dot(reflect(-L, N), vec3(0.0, 0.0, 1.0)), 0.0), 28.0);
-    dentro += vec3(1.0) * brillo * 0.9;
-    // línea fina en el contorno
-    dentro *= 1.0 - smoothstep(0.0, 1.0, hay) * smoothstep(1.0, 0.0, hay) * 1.1;
-    c = mix(c, dentro, hay);
-  }
-
-  // el vaho del aliento, más blanco
-  c = mix(c, VAHO * 1.12, aliento * 0.8);
-  desvio = vec2(0.0);
-  return c;
-}
-
 void main() {
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uVista;
   vec3 c = vec3(0.0);
@@ -432,7 +306,6 @@ void main() {
   if (uPesos.x > 0.001) c += etereo(p) * uPesos.x;
   if (uPesos.y > 0.001) c += sopa(p) * uPesos.y;
   if (uPesos.z > 0.001) { vec2 d; c += neon(p, d) * uPesos.z; desvio += d * uPesos.z; }
-  if (uPesos.w > 0.001) { vec2 d; c += rainy(p, d) * uPesos.w; }
 
   // sombra del logo sobre el caldo (solo en noodle): la escena desplazada hacia abajo a la derecha
   if (uPesos.y > 0.001) {
