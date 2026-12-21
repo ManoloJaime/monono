@@ -26,6 +26,10 @@ export const estado = {
   trazadoInicio: -1,
   /** Neón: usar bloom (UnrealBloomPass de three.js) en vez del resplandor propio */
   bloom: false,
+  /** Neón: cuándo (segundos, performance.now) se tocó el letrero para que parpadee */
+  parpadeo: -10,
+  /** Neón: qué tan encendido está el letrero ahora (0 a 1), para la luz que echa en la pared */
+  encendido: 1,
 }
 
 /** Radio del plato de sopa en px CSS: en celular el plato se sale un poco por los lados */

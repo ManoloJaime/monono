@@ -388,8 +388,14 @@ export default function App() {
       sonidos.aliento()
       return
     }
+    if (estado.modo === 'neon') {
+      // el letrero falla: se apaga, chisporrotea y vuelve a encender
+      estado.parpadeo = performance.now() / 1000
+      sonidos.zumbido()
+      return
+    }
     estado.separar++
-    if (estado.modo === 'neon') sonidos.zumbido(); else sonidos.separar()
+    sonidos.separar()
   }
 
   const verLogo = conWebGL && escenaLista
@@ -412,7 +418,7 @@ export default function App() {
       <main className="cielo">
         <h1 className="oculto">Monono</h1>
         <button className="ranura" ref={ranura} type="button" onClick={separar}
-          aria-label={modo === 'rainy' || modo === 'rainy2' ? 'Logo de Monono. Toca para echarle aliento' : 'Logo de Monono. Toca para separar las letras'}>
+          aria-label={modo === 'rainy' || modo === 'rainy2' ? 'Logo de Monono. Toca para echarle aliento' : modo === 'neon' ? 'Logo de Monono. Toca para que parpadee' : 'Logo de Monono. Toca para separar las letras'}>
           {!verLogo && (
             <svg viewBox={`0 0 ${LETRAS_W} ${LETRAS_H}`} aria-hidden="true"><path fill="#fff" fillRule="evenodd" d={LETRAS_D} /></svg>
           )}

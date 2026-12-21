@@ -29,6 +29,7 @@ uniform float uCuenco;   // radio del plato (noodle)
 uniform vec4 uPesos;     // cuánto se ve cada modo: etéreo, noodle, neón, rainy (suman 1)
 uniform sampler2D uBrillo; // neón con bloom: el puro resplandor (UnrealBloomPass)
 uniform float uBloom;      // 0 = resplandor propio, 1 = bloom de three.js
+uniform float uEncendido;  // neón: qué tan prendido está el letrero (la luz rosa en la pared lo sigue)
 uniform sampler2D uDedos;  // el logo dibujado con el dedo: rojo = trazo, verde/rojo = orden en que se traza
 uniform float uTrazado;    // hasta qué parte del logo está trazado (0 a 1)
 uniform vec4 uAliento;     // aliento: x, y, radio (px CSS) y fuerza (0 a 1)
@@ -237,7 +238,7 @@ vec3 pared(vec2 p) {
   float brilloMojado = smoothstep(0.55, 0.8, moja);
   // luz rosa del letrero y luz fría de una lámpara arriba a la derecha
   float d = length((p - uCentro) / vec2(uHalo * 1.25, uHalo * 1.05));
-  vec3 luz = NEON * exp(-d * d * 1.3) * 0.75;
+  vec3 luz = NEON * exp(-d * d * 1.3) * 0.75 * (0.15 + 0.85 * uEncendido);
   vec2 lp = (p - vec2(uVista.x * 0.92, -40.0)) / (uVista.y * 0.75);
   luz += vec3(0.35, 0.55, 0.85) * exp(-dot(lp, lp) * 2.5) * 0.45;
   c += luz * (0.35 + 0.65 * junta) * (1.0 + brilloMojado * 1.4);

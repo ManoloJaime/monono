@@ -178,6 +178,7 @@ function Logo({ modo }: { modo: Modo }) {
     if (letrero.current) letrero.current.visible = esNeon
     if (esNeon) {
       // parpadeo: un tubo "fallando" a menudo, los demás muy de vez en cuando
+      let suma = 0
       neones.forEach((m, i) => {
         let on = 1
         if (!quieto) {
@@ -185,11 +186,17 @@ function Logo({ modo }: { modo: Modo }) {
           const ciclo = (t * (fallando ? 1.3 : 0.23) + i * 0.37) % 1
           const ventana = fallando ? 0.25 : 0.03
           if (ciclo < ventana) on = Math.random() < 0.5 ? 0.15 : 1
-          // al tocar el letrero todo zumba y parpadea un instante
-          if (Math.abs(resorte.current.v) > 2) on = Math.random() < 0.4 ? 0.2 : 1
         }
+        // al tocar el letrero: se apaga, chisporrotea y vuelve a encender
+        const desde = performance.now() / 1000 - estado.parpadeo - (i === 3 ? 0.07 : 0)
+        const nivel = parpadeoNeon(desde, quieto)
+        if (nivel >= 0) on = nivel
         m.emissiveIntensity = 2.4 * on
+        // apagado, el tubo es vidrio grisáceo; prendido, casi blanco rosado
+        m.color.lerpColors(TUBO_APAGADO, TUBO_PRENDIDO, Math.min(on * 1.4, 1))
+        suma += on
       })
+      estado.encendido = suma / neones.length
     }
 
     // Resorte para separar y volver a juntar las letras
@@ -303,6 +310,7 @@ function Composicion() {
         uPesos: { value: new THREE.Vector4(1, 0, 0, 0) },
         uBrillo: { value: null },
         uBloom: { value: 0 },
+        uEncendido: { value: 1 },
         uDedos: { value: null },
         uDedosRect: { value: new THREE.Vector4(0, 0, 1, 1) },
         uTrazo: { value: null },
@@ -433,6 +441,7 @@ function Composicion() {
       u.uHalo.value = r.height * 0.95
     }
 
+    u.uEncendido.value = estado.encendido
     gl.setRenderTarget(objetivo)
     gl.setClearColor(0x000000, 0)
     gl.clear()
@@ -451,6 +460,24 @@ function Composicion() {
   }, 1)
 
   return null
+}
+
+const TUBO_APAGADO = new THREE.Color('#4a3e4a')
+const TUBO_PRENDIDO = new THREE.Color('#ffe3f8')
+
+/* Secuencia del parpadeo al tocar el neón: [hasta qué segundo, brillo].
+   Como un letrero viejo con mal contacto que tarda en volver a prender. */
+const PARPADEO: [number, number][] = [
+  [0.07, 0.05], [0.12, 1], [0.30, 0.04], [0.34, 0.7], [0.38, 0.05], [0.62, 0.03],
+  [0.66, 1], [0.70, 0.1], [0.74, 0.9], [0.86, 0.06], [0.92, 0.55], [1.02, 1],
+  [1.06, 0.3], [1.25, 1],
+]
+/** Brillo del neón en el segundo t del parpadeo, o -1 si ya terminó */
+function parpadeoNeon(t: number, quieto: boolean) {
+  if (t < 0 || t > PARPADEO[PARPADEO.length - 1][0]) return -1
+  if (quieto) return t < 0.4 ? 0.35 : -1 // sin movimiento: solo baja la luz un momento
+  for (const [fin, nivel] of PARPADEO) if (t < fin) return nivel
+  return -1
 }
 
 /* ---------- Luces: frías y lilas en etéreo, cálidas en la sopa ---------- */
