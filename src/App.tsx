@@ -119,6 +119,17 @@ function Orbita({ ranura, activo, setActivo }: {
             el.style.filter = 'none'
             el.style.zIndex = String(esActivo ? 30 : 20)
             barcos.push({ x, y: y - el.offsetHeight * 0.12 })
+          } else if (estado.modo === 'neon') {
+            // Letreritos colgados de un cable a los lados del letrero, meciéndose con el viento
+            const lado = i % 2 === 0 ? 1 : -1
+            const estrecho = W < 640
+            const x = estrecho ? cx + lado * W * 0.24 : cx + lado * Math.min(Math.max(r.width * 1.25, 300), W / 2 - 90)
+            const y = estrecho ? cy + r.height * 0.78 : cy + (i % 2 === 0 ? 0.12 : -0.08) * r.height
+            const mece = quieto ? 0 : Math.sin(t * 0.8 + i * 1.9) * 1.6 + Math.sin(t * 2.3 + i) * 0.4
+            el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) rotate(${mece.toFixed(2)}deg) scale(${esActivo ? 1.1 : 1})`
+            el.style.opacity = '1'
+            el.style.filter = 'none'
+            el.style.zIndex = String(esActivo ? 30 : 20)
           } else {
             // Giran en un anillo inclinado alrededor del logo
             const rx = Math.min(W / 2 - 64, Math.max(r.width * 1.5, 380))
@@ -156,7 +167,7 @@ function Orbita({ ranura, activo, setActivo }: {
           href={p.url}
           draggable={false}
           aria-describedby="leyenda"
-          onPointerEnter={e => { if (e.pointerType === 'mouse') { setActivo(i); sonidos.toque() } }}
+          onPointerEnter={e => { if (e.pointerType === 'mouse') { setActivo(i); if (estado.modo === 'neon') sonidos.zumbido(); else sonidos.toque() } }}
           onPointerLeave={e => { if (e.pointerType === 'mouse') setActivo(null) }}
           onFocus={() => setActivo(i)}
           onPointerDown={e => { tipoPuntero.current = e.pointerType; yaEstabaActivo.current = activoRef.current === i }}
@@ -198,13 +209,17 @@ function Leyenda({ activo, setActivo }: { activo: number | null; setActivo: (i: 
 /* ---------- Selector de modo ---------- */
 const CLAVE_MODO = 'monono-modo'
 function modoGuardado(): Modo {
-  try { return localStorage.getItem(CLAVE_MODO) === 'noodle' ? 'noodle' : 'etereo' } catch { return 'etereo' }
+  try {
+    const m = localStorage.getItem(CLAVE_MODO)
+    return m === 'noodle' || m === 'neon' ? m : 'etereo'
+  } catch { return 'etereo' }
 }
 
 function SelectorModo({ modo, cambiar }: { modo: Modo; cambiar: (m: Modo) => void }) {
   const opciones: { valor: Modo; texto: string }[] = [
     { valor: 'etereo', texto: 'Etéreo' },
     { valor: 'noodle', texto: 'Noodle' },
+    { valor: 'neon', texto: 'Neón' },
   ]
   return (
     <div className="selector-modo" role="radiogroup" aria-label="Modo de presentación">
@@ -253,6 +268,7 @@ export default function App() {
   useEffect(() => {
     estado.modo = modo
     document.documentElement.classList.toggle('modo-noodle', modo === 'noodle')
+    document.documentElement.classList.toggle('modo-neon', modo === 'neon')
     try { localStorage.setItem(CLAVE_MODO, modo) } catch { /* sin almacenamiento */ }
   }, [modo])
 
@@ -260,7 +276,7 @@ export default function App() {
     if (m === modo) return
     setModo(m)
     estado.separar++ // las letras se separan y vuelven ya con la nueva forma
-    sonidos.separar()
+    if (m === 'neon') sonidos.zumbido(); else sonidos.separar()
   }
 
   // Tocar o enfocar fuera de los proyectos cierra la descripción
@@ -277,7 +293,7 @@ export default function App() {
   const separar = () => {
     pedirGiroscopio()
     estado.separar++
-    sonidos.separar()
+    if (estado.modo === 'neon') sonidos.zumbido(); else sonidos.separar()
   }
 
   const verLogo = conWebGL && escenaLista

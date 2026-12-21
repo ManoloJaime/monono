@@ -1,7 +1,7 @@
 // Estado compartido entre el DOM (React) y la escena WebGL, sin re-renders:
 // la escena lo lee en cada cuadro.
 
-export type Modo = 'etereo' | 'noodle'
+export type Modo = 'etereo' | 'noodle' | 'neon'
 
 export const estado = {
   /** Puntero en px CSS de la ventana */

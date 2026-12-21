@@ -2,6 +2,8 @@
 //  · Etéreo: cielo crepuscular con bruma, halo detrás del logo y motas de luz.
 //  · Noodle: un plato de sopa visto desde arriba, con caldo, gotas de aceite, cebollín,
 //    ondas alrededor de los proyectos que navegan y vapor.
+//  · Neón: pared de ladrillo mojada de noche, lluvia, gotas en el vidrio y el resplandor
+//    rosa del letrero.
 // Encima se mezcla la escena 3D (el logo). Coordenadas en px CSS, origen arriba a la izquierda.
 
 export const MAX_BARCOS = 4
@@ -22,7 +24,7 @@ uniform float uTiempo;
 uniform vec2 uCentro;    // centro del logo en px CSS
 uniform float uHalo;     // radio del halo (etéreo)
 uniform float uCuenco;   // radio del plato (noodle)
-uniform float uModo;     // 0 etéreo … 1 noodle
+uniform vec3 uPesos;     // cuánto se ve cada modo: etéreo, noodle, neón (suman 1)
 uniform vec2 uBarcos[${MAX_BARCOS}];
 uniform int uNBarcos;
 varying vec2 vUv;
@@ -196,15 +198,113 @@ vec3 sopa(vec2 p) {
   return c;
 }
 
+/* ================= Neón ================= */
+const vec3 NEON     = vec3(1.000, 0.250, 0.800);
+const vec3 LADRILLO = vec3(0.105, 0.120, 0.165);
+
+vec3 pared(vec2 p) {
+  float t = uTiempo;
+  // ladrillos
+  vec2 tam = vec2(70.0, 28.0);
+  vec2 q = p / tam;
+  q.x += mod(floor(q.y), 2.0) * 0.5;
+  vec2 id = floor(q);
+  vec2 f = fract(q);
+  float junta = smoothstep(0.0, 0.06, f.x) * smoothstep(1.0, 0.94, f.x) * smoothstep(0.0, 0.12, f.y) * smoothstep(1.0, 0.88, f.y);
+  vec3 c = LADRILLO * (0.75 + 0.5 * azar(id)) * (0.85 + 0.3 * ruido(p * 0.08));
+  c = mix(LADRILLO * 0.45, c, junta);
+  // mojado: franjas verticales que brillan
+  float moja = bruma(vec2(p.x * 0.02, p.y * 0.004 - t * 0.05));
+  float brilloMojado = smoothstep(0.55, 0.8, moja);
+  // luz rosa del letrero y luz fría de una lámpara arriba a la derecha
+  float d = length((p - uCentro) / vec2(uHalo * 1.25, uHalo * 1.05));
+  vec3 luz = NEON * exp(-d * d * 1.3) * 0.75;
+  vec2 lp = (p - vec2(uVista.x * 0.92, -40.0)) / (uVista.y * 0.75);
+  luz += vec3(0.35, 0.55, 0.85) * exp(-dot(lp, lp) * 2.5) * 0.45;
+  c += luz * (0.35 + 0.65 * junta) * (1.0 + brilloMojado * 1.4);
+  // niebla fría hacia abajo
+  c = mix(c, vec3(0.06, 0.09, 0.14), smoothstep(0.4, 1.0, p.y / uVista.y) * 0.5);
+  return c;
+}
+
+// Lluvia: rayas finas e inclinadas en tres capas
+float lluvia(vec2 p) {
+  float acc = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    vec2 q = p;
+    q.x += q.y * 0.18;
+    float ancho = 9.0 + fi * 7.0;
+    float largo = 60.0 + fi * 50.0;
+    float vel = 900.0 + fi * 500.0;
+    vec2 id = vec2(floor(q.x / ancho), 0.0);
+    float h = azar(id + fi * 17.0);
+    float y = q.y + uTiempo * vel * (0.8 + 0.4 * h) + h * 1000.0;
+    float tramo = fract(y / (largo * 6.0));
+    float raya = smoothstep(0.16, 0.0, tramo) * smoothstep(0.0, 0.01, tramo);
+    float x = abs(fract(q.x / ancho) - 0.5 - (h - 0.5) * 0.6) * ancho;
+    acc += raya * smoothstep(0.9, 0.0, x) * (0.18 + fi * 0.08) * step(0.35, h);
+  }
+  return acc;
+}
+
+// Gotas en el vidrio: devuelven cuánto desviar la vista y un brillo
+vec3 gotas(vec2 p) {
+  vec2 desvio = vec2(0.0);
+  float brillo = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float celda = 90.0 + fi * 60.0;
+    vec2 q = p / celda + fi * 3.7;
+    vec2 id = floor(q);
+    float h = azar(id + 7.0 * fi);
+    if (h > 0.32) continue;
+    // la gota resbala despacio
+    float baja = fract(uTiempo * (0.03 + 0.05 * azar(id + 2.0)) + h);
+    vec2 c = vec2(0.3 + 0.4 * azar(id + 5.0), mix(0.15, 0.85, smoothstep(0.0, 1.0, baja)));
+    vec2 f = fract(q) - c;
+    f.y *= 1.0 + 0.6 * step(0.0, f.y);
+    float r = 0.07 + 0.09 * azar(id + 9.0);
+    float d = length(f);
+    float dentro = smoothstep(r, r * 0.8, d);
+    desvio += -f * celda * 1.6 * dentro;
+    brillo += smoothstep(r * 0.5, 0.0, length(f + vec2(r * 0.35, r * 0.4))) * dentro * 0.6;
+    brillo += smoothstep(0.012, 0.0, abs(d - r * 0.9)) * 0.12;
+  }
+  return vec3(desvio, brillo);
+}
+
+vec3 neon(vec2 p, out vec2 desvio) {
+  vec3 g = gotas(p);
+  desvio = g.xy;
+  vec3 c = pared(p + g.xy);
+  c += vec3(0.75, 0.85, 1.0) * lluvia(p);
+  c += vec3(0.9, 0.95, 1.0) * g.z;
+  return c;
+}
+
+// Resplandor del neón: suma de la escena alrededor de cada punto
+vec3 resplandor(vec2 uv) {
+  // la escena tiene mipmaps: leerla con sesgo da versiones cada vez más borrosas
+  vec3 acc = vec3(0.0);
+  vec4 e;
+  e = texture2D(uEscena, uv, 1.5); acc += max(e.rgb - 0.10 * e.a, 0.0) * 0.5;
+  e = texture2D(uEscena, uv, 3.0); acc += max(e.rgb - 0.08 * e.a, 0.0) * 0.9;
+  e = texture2D(uEscena, uv, 4.5); acc += max(e.rgb - 0.06 * e.a, 0.0) * 1.3;
+  e = texture2D(uEscena, uv, 6.0); acc += max(e.rgb - 0.05 * e.a, 0.0) * 0.7;
+  return acc * 1.0;
+}
+
 void main() {
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uVista;
-  vec3 c;
-  if (uModo < 0.001) c = etereo(p);
-  else if (uModo > 0.999) c = sopa(p);
-  else c = mix(etereo(p), sopa(p), uModo);
+  vec3 c = vec3(0.0);
+  vec2 desvio = vec2(0.0);
+  if (uPesos.x > 0.001) c += etereo(p) * uPesos.x;
+  if (uPesos.y > 0.001) c += sopa(p) * uPesos.y;
+  if (uPesos.z > 0.001) { vec2 d; c += neon(p, d) * uPesos.z; desvio = d * uPesos.z; }
 
   // sombra del logo sobre el caldo (solo en noodle): la escena desplazada hacia abajo a la derecha
-  if (uModo > 0.001) {
+  if (uPesos.y > 0.001) {
     float sombra = 0.0;
     vec2 off = vec2(-9.0, 15.0) / uVista;
     vec2 px = 1.0 / uVista;
@@ -214,12 +314,15 @@ void main() {
     sombra += texture2D(uEscena, vUv + off + vec2( 0.0,  4.0) * px).a;
     sombra += texture2D(uEscena, vUv + off + vec2( 0.0, -4.0) * px).a;
     sombra /= 5.0;
-    c *= 1.0 - sombra * 0.45 * uModo;
+    c *= 1.0 - sombra * 0.45 * uPesos.y;
   }
 
-  vec4 e = texture2D(uEscena, vUv);
+  // en neón, las gotas del vidrio también desvían el letrero
+  vec2 uvE = vUv + vec2(desvio.x, -desvio.y) / uVista;
+  vec4 e = texture2D(uEscena, uvE);
   vec3 esc = e.a > 0.001 ? pow(max(e.rgb / e.a, 0.0), vec3(1.0 / 2.2)) : vec3(0.0);
   c = mix(c, esc, e.a);
+  if (uPesos.z > 0.001) c += pow(resplandor(uvE), vec3(1.0 / 2.2)) * 1.4 * uPesos.z;
 
   vec2 v = vUv - 0.5;
   c *= 1.0 - dot(v, v) * 0.55;

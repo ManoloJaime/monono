@@ -95,6 +95,12 @@ export const sonidos = {
     tono(260, 0.18, 0.16, 'triangle', 120)
     ;[0, 0.05, 0.1, 0.15].forEach((r, i) => tono(700 + i * 180, 0.12, 0.06, 'sine', 1100 + i * 160, r))
   },
+  /** Zumbido eléctrico de neón */
+  zumbido() {
+    tono(120, 0.35, 0.05, 'sawtooth')
+    tono(240, 0.3, 0.025, 'square')
+    ruido(0.12, 0.05, 5000, 3000)
+  },
   /** Deslizador completado: acorde */
   listo() {
     ;[523.25, 659.25, 783.99].forEach((f, i) => tono(f, 0.5, 0.08, 'sine', undefined, i * 0.06))

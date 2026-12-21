@@ -143,6 +143,41 @@ footer a:hover { color: var(--perla) }
     linear-gradient(#2a0f26, #1c0a1a);
 }
 
+/* ---------- Modo neón: letrero bajo la lluvia ---------- */
+.modo-neon .orbe { transform-origin: 50% -60vh }
+.modo-neon .orbe::before {
+  content: ''; position: absolute; left: 50%; bottom: calc(100% - 4px); width: 1.5px; height: 100vh; translate: -50% 0;
+  background: linear-gradient(to bottom, transparent, rgba(150, 170, 200, .45) 60%, rgba(150, 170, 200, .7));
+  pointer-events: none;
+}
+.modo-neon .orbe .vista {
+  border-radius: 18px;
+  box-shadow: 0 0 0 2px #7ff6ff, 0 0 10px rgba(127, 246, 255, .9), 0 0 28px rgba(127, 246, 255, .5), inset 0 0 12px rgba(127, 246, 255, .35);
+}
+.modo-neon .orbe.activo .vista {
+  box-shadow: 0 0 0 2.5px #c8fbff, 0 0 14px #7ff6ff, 0 0 44px rgba(127, 246, 255, .8), inset 0 0 16px rgba(127, 246, 255, .5);
+  animation: encender .5s steps(1) 1;
+}
+.modo-neon .nombre {
+  color: #dffcff; font-weight: 800; letter-spacing: .04em;
+  text-shadow: 0 0 6px #7ff6ff, 0 0 16px rgba(127, 246, 255, .8), 0 0 30px rgba(127, 246, 255, .5);
+}
+.modo-neon .orbe:not(.activo) .nombre { animation: titila 7s steps(1) infinite }
+.modo-neon .orbe.keycity:not(.activo) .nombre { animation-delay: -3.3s }
+@keyframes titila { 0%, 100% { opacity: 1 } 61% { opacity: .35 } 62% { opacity: 1 } 64% { opacity: .5 } 65% { opacity: 1 } }
+@keyframes encender { 0% { opacity: .3 } 20% { opacity: 1 } 35% { opacity: .4 } 50% { opacity: 1 } }
+.modo-neon .leyenda {
+  padding: 18px 22px 20px; border-radius: 24px;
+  background: radial-gradient(closest-side, rgba(8, 11, 20, .82), rgba(8, 11, 20, .55) 70%, transparent);
+}
+.modo-neon .leyenda h2 { color: #ffe3f8; text-shadow: 0 0 8px #ff2fc8, 0 0 22px rgba(255, 47, 200, .7) }
+.modo-neon .selector-modo button.elegido { background: #ffe3f8; box-shadow: 0 0 10px #ff2fc8, 0 0 24px rgba(255, 47, 200, .6) }
+.modo-neon .fondo-css {
+  background:
+    radial-gradient(40vmin 40vmin at 50% 46%, rgba(255, 47, 200, .35), transparent 70%),
+    linear-gradient(#0b0f18, #121826);
+}
+
 @media (max-width: 640px) {
   .ranura { height: clamp(160px, 28vh, 240px); margin-top: -10vh }
   .vista { width: 68px }
@@ -152,6 +187,7 @@ footer a:hover { color: var(--perla) }
   footer { left: 50%; translate: -50% 0; bottom: 10px }
   .selector-modo button { padding: 6px 11px; font-size: .82rem }
   .modo-noodle .leyenda { bottom: max(36px, env(safe-area-inset-bottom)) }
+  .modo-neon .ranura { height: clamp(150px, 30vh, 240px); margin-top: -14vh }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }

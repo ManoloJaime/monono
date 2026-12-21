@@ -42,17 +42,18 @@ function useLetrasPlanas() {
 /* ---------- Logo MONONO en 3D, hecho de fideos (modo noodle) ----------
    Cada trazo del logo es un tubo redondo que sigue la línea central de la letra,
    con las puntas redondeadas. */
-function useLetrasFideo() {
+function useLetrasFideo(grosor = 1) {
   return useMemo(() => {
+    const radio = RADIO_FIDEO * grosor
     return FIDEOS.map((linea, i) => {
       const pts = linea.map(([x, y]) => new THREE.Vector3(x - LETRAS_W / 2, y - LETRAS_H / 2, 0))
       const centro = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(pts.length)
       pts.forEach(p => p.sub(centro))
       const curva = new THREE.CatmullRomCurve3(pts, false, 'centripetal')
       const largo = curva.getLength()
-      const tubo = new THREE.TubeGeometry(curva, Math.max(24, Math.round(largo / 2.5)), RADIO_FIDEO, 20, false)
+      const tubo = new THREE.TubeGeometry(curva, Math.max(24, Math.round(largo / 2.5)), radio, 20, false)
       const punta = (p: THREE.Vector3) => {
-        const s = new THREE.SphereGeometry(RADIO_FIDEO, 20, 14)
+        const s = new THREE.SphereGeometry(radio, 20, 14)
         s.translate(p.x, p.y, p.z)
         return s
       }
@@ -67,7 +68,7 @@ function useLetrasFideo() {
         giro: new THREE.Vector3((azar(4) - 0.5) * 2.4, (azar(5) - 0.5) * 2.4, (azar(6) - 0.5) * 1.6),
       }
     })
-  }, [])
+  }, [grosor])
 }
 
 // Ondulado de fideo en el vértice; con amplitud 0 la letra queda quieta
@@ -94,7 +95,9 @@ function conOndas(m: THREE.MeshPhysicalMaterial, ondas: { uT: { value: number };
 function Logo({ modo }: { modo: Modo }) {
   const planas = useLetrasPlanas()
   const fideos = useLetrasFideo()
-  const letras = modo === 'noodle' ? fideos : planas
+  const tubosNeon = useLetrasFideo(0.42)
+  const letras = modo === 'noodle' ? fideos : modo === 'neon' ? tubosNeon : planas
+  const letrero = useRef<THREE.Group>(null)
   const grupo = useRef<THREE.Group>(null)
   const piezas = useRef<(THREE.Mesh | null)[]>([])
   const resorte = useRef({ x: 0, v: 0, visto: 0 })
@@ -118,6 +121,26 @@ function Logo({ modo }: { modo: Modo }) {
     emissive: new THREE.Color('#a8701c'), emissiveIntensity: 0.2,
   }), ondas), [ondas])
   const material = modo === 'noodle' ? trigo : perla
+  // Neón: un material por tubo, para que cada uno parpadee por su cuenta
+  const neones = useMemo(() => FIDEOS.map(() => new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#ffe3f8'), roughness: 0.3, metalness: 0,
+    emissive: new THREE.Color('#ff2fc8'), emissiveIntensity: 2.4,
+  })), [])
+  // Letrero viejo: placa de metal y dos varillas que lo cuelgan del edificio
+  const placa = useMemo(() => {
+    const w = LETRAS_W + 76, hh = LETRAS_H + 76, r = 24
+    const s = new THREE.Shape()
+    s.moveTo(-w / 2 + r, -hh / 2)
+    s.lineTo(w / 2 - r, -hh / 2); s.quadraticCurveTo(w / 2, -hh / 2, w / 2, -hh / 2 + r)
+    s.lineTo(w / 2, hh / 2 - r); s.quadraticCurveTo(w / 2, hh / 2, w / 2 - r, hh / 2)
+    s.lineTo(-w / 2 + r, hh / 2); s.quadraticCurveTo(-w / 2, hh / 2, -w / 2, hh / 2 - r)
+    s.lineTo(-w / 2, -hh / 2 + r); s.quadraticCurveTo(-w / 2, -hh / 2, -w / 2 + r, -hh / 2)
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 12, bevelEnabled: true, bevelThickness: 2, bevelSize: 2, bevelSegments: 2 })
+    geo.translate(0, 0, -40)
+    return { geo, w, hh }
+  }, [])
+  const metal = useMemo(() => new THREE.MeshStandardMaterial({ color: '#171c27', metalness: 0.7, roughness: 0.5 }), [])
+  const varilla = useMemo(() => new THREE.CylinderGeometry(2.2, 2.2, 1600, 8), [])
   const meneo = useRef(0)
 
   useFrame((s, dt) => {
@@ -131,7 +154,8 @@ function Logo({ modo }: { modo: Modo }) {
     dt = Math.min(dt, 1 / 20)
 
     // Coloca el logo justo detrás del hueco del DOM (1 unidad = 1 px CSS en z = 0)
-    const flota = quieto ? 0 : Math.sin(s.clock.elapsedTime * 0.8) * r.height * 0.025
+    const esNeon = estado.modo === 'neon'
+    const flota = quieto || esNeon ? 0 : Math.sin(s.clock.elapsedTime * 0.8) * r.height * 0.025
     g.position.set(r.left + r.width / 2 - size.width / 2, size.height / 2 - (r.top + r.height / 2) + flota, 0)
     const esc = r.height / LETRAS_H
     g.scale.set(esc, -esc, esc) // el SVG tiene la Y hacia abajo
@@ -140,12 +164,30 @@ function Logo({ modo }: { modo: Modo }) {
     const t = s.clock.elapsedTime
     const flotaX = quieto ? 0 : Math.sin(t * 0.7) * 0.05
     const flotaY = quieto ? 0 : Math.cos(t * 0.5) * 0.08
-    const k = estado.modo === 'noodle' ? 0.45 : 1
+    const k = estado.modo === 'noodle' ? 0.45 : esNeon ? 0.3 : 1
     const objX = (estado.inclY * 0.32 + flotaX) * k
     const objY = (estado.inclX * 0.55 + flotaY) * k
     const f = 1 - Math.pow(0.0015, dt)
     g.rotation.x += (objX - g.rotation.x) * f
     g.rotation.y += (objY - g.rotation.y) * f
+    // el letrero se mece un poco con el viento
+    g.rotation.z = esNeon && !quieto ? Math.sin(t * 0.55) * 0.012 + Math.sin(t * 1.7) * 0.004 : 0
+    if (letrero.current) letrero.current.visible = esNeon
+    if (esNeon) {
+      // parpadeo: un tubo "fallando" a menudo, los demás muy de vez en cuando
+      neones.forEach((m, i) => {
+        let on = 1
+        if (!quieto) {
+          const fallando = i === 3
+          const ciclo = (t * (fallando ? 1.3 : 0.23) + i * 0.37) % 1
+          const ventana = fallando ? 0.25 : 0.03
+          if (ciclo < ventana) on = Math.random() < 0.5 ? 0.15 : 1
+          // al tocar el letrero todo zumba y parpadea un instante
+          if (Math.abs(resorte.current.v) > 2) on = Math.random() < 0.4 ? 0.2 : 1
+        }
+        m.emissiveIntensity = 2.4 * on
+      })
+    }
 
     // Resorte para separar y volver a juntar las letras
     const rs = resorte.current
@@ -175,8 +217,16 @@ function Logo({ modo }: { modo: Modo }) {
   return (
     <group ref={grupo}>
       {letras.map((l, i) => (
-        <mesh key={modo + i} ref={el => { piezas.current[i] = el }} geometry={l.geo} material={material} />
+        <mesh key={modo + i} ref={el => { piezas.current[i] = el }} geometry={l.geo}
+          material={modo === 'neon' ? neones[i % neones.length] : material} />
       ))}
+      <group ref={letrero} visible={false}>
+        <mesh geometry={placa.geo} material={metal} />
+        {[-1, 1].map(lado => (
+          <mesh key={lado} geometry={varilla} material={metal}
+            position={[lado * (placa.w / 2 - 34), -placa.hh / 2 - 800, -34]} />
+        ))}
+      </group>
     </group>
   )
 }
@@ -199,7 +249,10 @@ function Camara() {
 function Composicion() {
   const { gl, scene, camera, size } = useThree()
   const quieto = useMemo(sinMovimiento, [])
-  const objetivo = useMemo(() => new THREE.WebGLRenderTarget(1, 1, { samples: 4 }), [])
+  // con mipmaps, para el resplandor del neón
+  const objetivo = useMemo(() => new THREE.WebGLRenderTarget(1, 1, {
+    samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
+  }), [])
 
   const { escenaFinal, camaraFinal, material } = useMemo(() => {
     const material = new THREE.ShaderMaterial({
@@ -212,7 +265,7 @@ function Composicion() {
         uCentro: { value: new THREE.Vector2(0, 0) },
         uHalo: { value: 300 },
         uCuenco: { value: 300 },
-        uModo: { value: 0 },
+        uPesos: { value: new THREE.Vector3(1, 0, 0) },
         uBarcos: { value: Array.from({ length: MAX_BARCOS }, () => new THREE.Vector2()) },
         uNBarcos: { value: 0 },
       },
@@ -233,13 +286,16 @@ function Composicion() {
 
   useFrame((s, dt) => {
     const u = material.uniforms
-    const meta = estado.modo === 'noodle' ? 1 : 0
-    u.uModo.value = quieto ? meta : u.uModo.value + (meta - u.uModo.value) * Math.min(dt * 3, 1)
-    if (Math.abs(u.uModo.value - meta) < 0.002) u.uModo.value = meta
+    const meta = new THREE.Vector3(estado.modo === 'etereo' ? 1 : 0, estado.modo === 'noodle' ? 1 : 0, estado.modo === 'neon' ? 1 : 0)
+    const pesos = u.uPesos.value as THREE.Vector3
+    if (quieto) pesos.copy(meta)
+    else pesos.lerp(meta, Math.min(dt * 3, 1))
+    if (pesos.distanceTo(meta) < 0.003) pesos.copy(meta)
     u.uCuenco.value = radioCuenco(size.width, size.height)
     const b = estado.barcos.slice(0, MAX_BARCOS)
     b.forEach((p, i) => u.uBarcos.value[i].set(p.x, p.y))
     u.uNBarcos.value = estado.modo === 'noodle' ? b.length : 0
+    u.uNBarcos.value = Math.min(u.uNBarcos.value, b.length)
     u.uVista.value.set(size.width, size.height)
     if (!quieto) u.uTiempo.value = 12 + s.clock.elapsedTime
     const r = estado.ranuraLogo?.getBoundingClientRect()
@@ -267,6 +323,7 @@ function Luces() {
   const colores = useMemo(() => ({
     etereo: { cielo: new THREE.Color('#fff6ff'), suelo: new THREE.Color('#6b2a6a'), lado: new THREE.Color('#c9a8ff') },
     noodle: { cielo: new THREE.Color('#fff3e0'), suelo: new THREE.Color('#8a4a14'), lado: new THREE.Color('#ffd29a') },
+    neon: { cielo: new THREE.Color('#5d7396'), suelo: new THREE.Color('#0a0d15'), lado: new THREE.Color('#58c8ff') },
   }), [])
   useFrame((_, dt) => {
     const c = colores[estado.modo]
