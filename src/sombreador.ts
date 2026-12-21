@@ -27,6 +27,8 @@ uniform vec2 uCentro;    // centro del logo en px CSS
 uniform float uHalo;     // radio del halo (etéreo)
 uniform float uCuenco;   // radio del plato (noodle)
 uniform vec4 uPesos;     // cuánto se ve cada modo: etéreo, noodle, neón, rainy (suman 1)
+uniform sampler2D uBrillo; // neón con bloom: el puro resplandor (UnrealBloomPass)
+uniform float uBloom;      // 0 = resplandor propio, 1 = bloom de three.js
 uniform sampler2D uDedos;  // el logo dibujado con el dedo: rojo = trazo, verde/rojo = orden en que se traza
 uniform float uTrazado;    // hasta qué parte del logo está trazado (0 a 1)
 uniform vec4 uAliento;     // aliento: x, y, radio (px CSS) y fuerza (0 a 1)
@@ -450,7 +452,11 @@ void main() {
   vec4 e = texture2D(uEscena, uvE);
   vec3 esc = e.a > 0.001 ? pow(max(e.rgb / e.a, 0.0), vec3(1.0 / 2.2)) : vec3(0.0);
   c = mix(c, esc, e.a);
-  if (uPesos.z > 0.001) c += pow(resplandor(uvE), vec3(1.0 / 2.2)) * 1.4 * uPesos.z;
+  if (uPesos.z > 0.001) {
+    vec3 propio = uBloom < 0.999 ? pow(resplandor(uvE), vec3(1.0 / 2.2)) * 1.4 : vec3(0.0);
+    vec3 bloom = uBloom > 0.001 ? texture2D(uBrillo, uvE).rgb * 1.25 : vec3(0.0);
+    c += mix(propio, bloom, uBloom) * uPesos.z;
+  }
 
   vec2 v = vUv - 0.5;
   c *= 1.0 - dot(v, v) * 0.55;

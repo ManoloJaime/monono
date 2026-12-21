@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { estado, sinMovimiento, radioCuenco, type Modo } from './estado'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { FIDEOS, RADIO_FIDEO } from './fideos'
@@ -256,6 +257,16 @@ function Composicion() {
     samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
   }), [])
 
+  // Bloom de three.js (solo para comparar en neón): toma el letrero solo,
+  // sin el fondo, y deja el puro resplandor en renderTargetsHorizontal[0].
+  // Se apaga su mezcla final para que no ensucie el render del letrero.
+  const bloom = useMemo(() => {
+    const b = new UnrealBloomPass(new THREE.Vector2(256, 256), 1.6, 0.5, 0.5)
+    b.blendMaterial.colorWrite = false
+    return b
+  }, [])
+  useEffect(() => () => bloom.dispose(), [bloom])
+
   const texDedos = useMemo(() => new THREE.CanvasTexture(dibujoLogo()), [])
   // La foto de la calle se carga la primera vez que se entra a rainy
   const imagenes = useRef<{ foto: THREE.Texture } | null>(null)
@@ -290,6 +301,8 @@ function Composicion() {
         uHalo: { value: 300 },
         uCuenco: { value: 300 },
         uPesos: { value: new THREE.Vector4(1, 0, 0, 0) },
+        uBrillo: { value: null },
+        uBloom: { value: 0 },
         uDedos: { value: null },
         uDedosRect: { value: new THREE.Vector4(0, 0, 1, 1) },
         uTrazo: { value: null },
@@ -324,6 +337,7 @@ function Composicion() {
   useEffect(() => {
     const pr = gl.getPixelRatio()
     objetivo.setSize(Math.round(size.width * pr), Math.round(size.height * pr))
+    bloom.setSize(Math.round(size.width * pr), Math.round(size.height * pr))
   }, [gl, size, objetivo])
 
   useEffect(() => () => { objetivo.dispose(); material.dispose() }, [objetivo, material])
@@ -423,6 +437,14 @@ function Composicion() {
     gl.setClearColor(0x000000, 0)
     gl.clear()
     gl.render(scene, camera)
+    // Bloom: sigue al interruptor con una transición suave
+    const metaBloom = estado.bloom ? 1 : 0
+    u.uBloom.value = quieto ? metaBloom : u.uBloom.value + (metaBloom - u.uBloom.value) * Math.min(dt * 4, 1)
+    if (Math.abs(u.uBloom.value - metaBloom) < 0.003) u.uBloom.value = metaBloom
+    if (u.uPesos.value.z > 0.001 && u.uBloom.value > 0.001) {
+      bloom.render(gl, objetivo, objetivo, dt, false)
+      u.uBrillo.value = bloom.renderTargetsHorizontal[0].texture
+    }
     gl.setRenderTarget(null)
     u.uEscena.value = objetivo.texture
     gl.render(escenaFinal, camaraFinal)

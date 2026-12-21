@@ -264,6 +264,27 @@ function BotonSonido() {
   )
 }
 
+/* ---------- Neón: comparar el resplandor propio con el bloom de three.js ---------- */
+function BotonBloom() {
+  const [on, setOn] = useState(() => {
+    let guardado = false
+    try { guardado = localStorage.getItem('monono-bloom') === '1' } catch { /* sin almacenamiento */ }
+    estado.bloom = guardado
+    return guardado
+  })
+  const cambiar = (v: boolean) => {
+    setOn(v); estado.bloom = v
+    try { localStorage.setItem('monono-bloom', v ? '1' : '0') } catch { /* sin almacenamiento */ }
+    sonidos.zumbido()
+  }
+  return (
+    <div className="boton-bloom" role="radiogroup" aria-label="Tipo de resplandor del neón">
+      <button type="button" role="radio" aria-checked={!on} className={!on ? 'elegido' : ''} onClick={() => cambiar(false)}>Resplandor propio</button>
+      <button type="button" role="radio" aria-checked={on} className={on ? 'elegido' : ''} onClick={() => cambiar(true)}>Bloom</button>
+    </div>
+  )
+}
+
 export default function App() {
   const [conWebGL] = useState(hayWebGL2)
   const [escenaLista, setEscenaLista] = useState(false)
@@ -387,6 +408,7 @@ export default function App() {
       )}
       <SelectorModo modo={modo} cambiar={cambiarModo} />
       <BotonSonido />
+      {modo === 'neon' && conWebGL && <BotonBloom />}
       <main className="cielo">
         <h1 className="oculto">Monono</h1>
         <button className="ranura" ref={ranura} type="button" onClick={separar}

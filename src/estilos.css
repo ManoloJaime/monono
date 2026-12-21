@@ -40,6 +40,21 @@ button { font: inherit; color: inherit }
 .boton-sonido:hover { color: var(--perla); border-color: rgba(250, 241, 255, .4); box-shadow: var(--halo) }
 .boton-sonido svg { width: 18px; height: 18px }
 
+/* Neón: interruptor para comparar el resplandor propio con el bloom */
+.boton-bloom {
+  position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); right: 14px; z-index: 50;
+  display: flex; gap: 2px; padding: 3px; border-radius: 999px;
+  background: rgba(10, 16, 24, .55); border: 1px solid rgba(160, 220, 255, .22);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.boton-bloom button {
+  border: 0; background: none; cursor: pointer; padding: 7px 12px; border-radius: 999px;
+  font: inherit; font-size: .8rem; color: rgba(210, 235, 255, .7); transition: color .2s, background .2s;
+}
+.boton-bloom button:hover { color: #eaf7ff }
+.boton-bloom button.elegido { background: rgba(160, 220, 255, .16); color: #f2fbff; box-shadow: 0 0 12px rgba(120, 200, 255, .35) }
+.boton-bloom button:focus-visible { outline: 2px solid #9fe0ff; outline-offset: 2px }
+
 /* ---------- Cielo con el logo al centro ---------- */
 .cielo { position: fixed; inset: 0; display: grid; place-items: center }
 .ranura {

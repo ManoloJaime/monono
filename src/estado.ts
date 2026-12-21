@@ -24,6 +24,8 @@ export const estado = {
   aliento: { t0: -10, x: 0, y: 0 },
   /** Rainy: cuándo empezó a escribirse el logo (segundos); -1 = ya está escrito */
   trazadoInicio: -1,
+  /** Neón: usar bloom (UnrealBloomPass de three.js) en vez del resplandor propio */
+  bloom: false,
 }
 
 /** Radio del plato de sopa en px CSS: en celular el plato se sale un poco por los lados */
