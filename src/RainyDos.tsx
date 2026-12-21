@@ -32,15 +32,21 @@ function mascaraLogo() {
   return s.toDataURL()
 }
 
-export default function RainyDos({ ranura, aliento }: {
+export default function RainyDos({ ranura, aliento, activo }: {
   ranura: React.RefObject<HTMLButtonElement | null>
   /** Cambia cada vez que se le echa aliento al logo */
   aliento: number
+  /** Si el modo está a la vista. Al salir no se desmonta: solo se pausa y se esconde,
+   *  porque raindrop-fx guarda recursos de WebGL de forma global y una segunda
+   *  instancia se dibuja rota (medio lienzo blanco, medio negro). */
+  activo: boolean
 }) {
   const lienzo = useRef<HTMLCanvasElement>(null)
   const ventana = useRef<HTMLDivElement>(null)
   const [error, setError] = useState(false)
   const mascara = useMemo(mascaraLogo, [])
+  const activoRef = useRef(activo)
+  activoRef.current = activo
 
   // Arranca la librería (se descarga solo al entrar a este modo)
   useEffect(() => {
@@ -119,7 +125,7 @@ export default function RainyDos({ ranura, aliento }: {
         if (!vivo) return
         const dt = Math.min((ahora - antes) / 1000, 0.05)
         antes = ahora
-        if (dt > 0) interno.update({ dt, total: ahora / 1000 })
+        if (dt > 0 && activoRef.current) interno.update({ dt, total: ahora / 1000 })
         bucle = requestAnimationFrame(paso)
       }
       bucle = requestAnimationFrame(paso)
@@ -139,7 +145,7 @@ export default function RainyDos({ ranura, aliento }: {
     const cuadro = () => {
       const r = ranura.current?.getBoundingClientRect()
       const v = ventana.current
-      if (r && v) {
+      if (r && v && activoRef.current) {
         const k = r.height / LETRAS_H
         v.style.maskPosition = `${r.left - MARGEN.lado * k}px ${r.top - MARGEN.arriba * k}px`
         v.style.maskSize = `${(LETRAS_W + MARGEN.lado * 2) * k}px ${(LETRAS_H + MARGEN.arriba + MARGEN.abajo) * k}px`
@@ -163,7 +169,7 @@ export default function RainyDos({ ranura, aliento }: {
   }, [aliento])
 
   return (
-    <div className="rainy-dos" aria-hidden="true">
+    <div className="rainy-dos" aria-hidden="true" style={activo ? undefined : { display: 'none' }}>
       <canvas ref={lienzo} className="rainy-dos-lienzo" />
       {error && <div className="rainy-dos-respaldo" />}
       <div ref={ventana} className="rainy-dos-ventana"

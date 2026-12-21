@@ -333,6 +333,9 @@ export default function App() {
   // Rainy: dibujar en el vaho arrastrando el dedo o el mouse, con el mismo grosor que el logo
   const [dibujo, setDibujo] = useState(false)
   const [alientoDos, setAlientoDos] = useState(0)
+  // Rainy 2 se monta la primera vez que se entra y ya no se desmonta (ver RainyDos)
+  const [rainyDosVisto, setRainyDosVisto] = useState(modo === 'rainy2')
+  useEffect(() => { if (modo === 'rainy2') setRainyDosVisto(true) }, [modo])
   useEffect(() => {
     if (modo !== 'rainy') return
     estado.trazadoInicio = performance.now() / 1000 + 0.4 // al entrar, el logo se escribe
@@ -407,9 +410,9 @@ export default function App() {
           <Fondo alListo={() => setEscenaLista(true)} modo={modo} />
         </Suspense>
       )}
-      {modo === 'rainy2' && (
+      {rainyDosVisto && (
         <Suspense fallback={null}>
-          <RainyDos ranura={ranura} aliento={alientoDos} />
+          <RainyDos ranura={ranura} aliento={alientoDos} activo={modo === 'rainy2'} />
         </Suspense>
       )}
       <SelectorModo modo={modo} cambiar={cambiarModo} />
