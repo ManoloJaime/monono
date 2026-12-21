@@ -220,23 +220,7 @@ footer a:hover { color: var(--perla) }
 .rainy-dos { position: fixed; inset: 0; z-index: -1; background: #2a2e38 }
 .rainy-dos-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
 .rainy-dos-respaldo { position: absolute; inset: 0; background: url(/img/lluvia-ciudad.webp) center / cover; filter: blur(14px) }
-.rainy-dos-ventana {
-  position: absolute; inset: 0; pointer-events: none;
-  background: url(/img/lluvia-ciudad.webp) center / cover;
-  mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat;
-  filter: brightness(.82) contrast(1.08);
-  transition: opacity .8s ease, filter .8s ease;
-}
-.rainy-dos-trazos {
-  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
-  filter: brightness(.82) contrast(1.08);
-}
-.rainy-dos-ventana.empanada { opacity: 0; filter: brightness(1.3) blur(6px) }
-.rainy-dos-ventana.reaparece { animation: escribir 2.6s ease-in-out both }
-@keyframes escribir {
-  from { clip-path: inset(0 0 100% 0); opacity: .4 }
-  to { clip-path: inset(0 0 0 0); opacity: 1 }
-}
+.rainy-dos-vaho { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 .modo-rainy2 .selector-modo button { padding: 6px 11px }
 
 @media (max-width: 640px) {

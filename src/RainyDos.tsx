@@ -1,16 +1,16 @@
 // Modo "Rainy 2": la lluvia la hace la librería raindrop-fx (MIT, de SardineFish), que simula
 // y dibuja las gotas por su cuenta en su propio canvas WebGL2, con vaho que vuelve.
-// Encima, el logo escrito con el dedo: una "ventana" con la misma foto, nítida, recortada con
-// la forma de los trazos del logo.
+// Las gotas de lluvia están por fuera del vidrio. Por dentro hay vaho: el logo y lo que dibuja
+// el visitante están limpiados en ese vaho con el dedo, y de ahí escurren gotitas.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type RaindropFXTipo from 'raindrop-fx'
-import { dibujoLogo, MARGEN, GROSOR_LOGO } from './vaho'
+import { dibujoLogo, MARGEN, GROSOR_LOGO, PUNTOS_LOGO } from './vaho'
 import { LETRAS_W, LETRAS_H } from './letras'
 import { sinMovimiento } from './estado'
 
 const FOTO = '/img/lluvia-ciudad.webp'
 
-/** La máscara del logo: blanco y transparente, para usar con mask-image */
+/** El logo limpiado en el vaho: blanco donde pasó el dedo, transparente en lo demás */
 function mascaraLogo() {
   const fuente = dibujoLogo()
   const c = document.createElement('canvas')
@@ -29,17 +29,7 @@ function mascaraLogo() {
   const gs = s.getContext('2d')!
   if ('filter' in gs) gs.filter = 'blur(2px)'
   gs.drawImage(c, 0, 0)
-  return s.toDataURL()
-}
-
-type Gota = { pos: { x: number; y: number }; size: { x: number }; destroied: boolean }
-
-/** Distancia de un punto a un segmento */
-function distSegmento(px: number, py: number, x0: number, y0: number, x1: number, y1: number) {
-  const dx = x1 - x0, dy = y1 - y0
-  const l2 = dx * dx + dy * dy
-  const t = l2 ? Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / l2)) : 0
-  return Math.hypot(px - (x0 + dx * t), py - (y0 + dy * t))
+  return s
 }
 
 export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
@@ -54,15 +44,11 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
   alDibujar?: () => void
 }) {
   const lienzo = useRef<HTMLCanvasElement>(null)
-  const ventana = useRef<HTMLDivElement>(null)
   const [error, setError] = useState(false)
-  const mascara = useMemo(mascaraLogo, [])
+  const logoMascara = useMemo(mascaraLogo, [])
   const activoRef = useRef(activo)
   activoRef.current = activo
-  const trazos = useRef<HTMLCanvasElement>(null)
-  /** Las gotas grandes de la simulación, para que el dedo se las lleve */
-  const gotas = useRef<Gota[] | null>(null)
-  const escalaLib = useRef(1)
+  const vaho = useRef<HTMLCanvasElement>(null)
   const alDibujarRef = useRef(alDibujar)
   alDibujarRef.current = alDibujar
 
@@ -75,7 +61,6 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
     let bucle = 0
     const escala = () => Math.min(devicePixelRatio || 1, 1.5)
     const ajustar = () => {
-      escalaLib.current = escala()
       const w = Math.round(innerWidth * escala()), h = Math.round(innerHeight * escala())
       c.width = w; c.height = h
       fx?.resize(w, h)
@@ -139,7 +124,6 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
       }
       await interno.renderer.loadAssets()
       if (!vivo) return
-      gotas.current = (nuevo as unknown as { simulator: { raindrops: Gota[] } }).simulator.raindrops
       let antes = performance.now()
       const paso = (ahora: number) => {
         if (!vivo) return
@@ -159,65 +143,114 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
     }
   }, [])
 
-  // Dibujar con el dedo: limpia el vidrio (se ve la calle nítida) y se lleva las gotas.
-  // Lo limpio vuelve a empañarse poco a poco.
+  // Vaho por dentro del vidrio: las gotas de la lluvia están afuera; el logo y lo que dibuja
+  // el visitante se limpian en el vaho de adentro, y de ahí escurren gotitas de vez en cuando.
+  const alientoT0 = useRef(-1e9)
+  useEffect(() => { if (aliento) alientoT0.current = performance.now() }, [aliento])
+
   useEffect(() => {
     if (!activo) return
-    const vista = trazos.current
+    const vista = vaho.current
     if (!vista) return
-    const ESC = 0.5 // la máscara va a media resolución: el borde queda suave, como de dedo
-    const mascara = document.createElement('canvas')
-    const gm = mascara.getContext('2d')!
     const gv = vista.getContext('2d')!
+    const ESC = 0.5 // lo limpiado va a media resolución: orilla suave, como de dedo
+    const limpio = document.createElement('canvas') // trazos y caminos de gotitas (se empañan)
+    const gl2 = limpio.getContext('2d')!
+    const niebla = document.createElement('canvas') // cómo se ve el vaho: la calle lechosa
+    const gn = niebla.getContext('2d')!
+    const logo = logoMascara
     const foto = new Image()
     foto.src = FOTO
+
+    // desenfoque barato para navegadores sin ctx.filter: achicar y volver a agrandar
+    const pintarChico = () => {
+      const chico = document.createElement('canvas')
+      chico.width = Math.max(8, Math.round(innerWidth / 14)); chico.height = Math.max(8, Math.round(innerHeight / 14))
+      const gc = chico.getContext('2d')!
+      const sc = Math.max(chico.width / foto.naturalWidth, chico.height / foto.naturalHeight)
+      gc.drawImage(foto, (chico.width - foto.naturalWidth * sc) / 2, (chico.height - foto.naturalHeight * sc) / 2, foto.naturalWidth * sc, foto.naturalHeight * sc)
+      gn.imageSmoothingEnabled = true; gn.imageSmoothingQuality = 'high'
+      gn.drawImage(chico, 0, 0, niebla.width, niebla.height)
+    }
+    const pintarNiebla = () => {
+      niebla.width = innerWidth; niebla.height = innerHeight
+      if (!foto.naturalWidth) return
+      const sf = Math.max(niebla.width / foto.naturalWidth, niebla.height / foto.naturalHeight)
+      if ('filter' in gn) {
+        // desenfoque de verdad donde el navegador lo permite
+        gn.filter = 'blur(22px)'
+        const m = 60 // sin orillas oscuras por el desenfoque
+        gn.drawImage(foto, (niebla.width - foto.naturalWidth * sf) / 2 - m, (niebla.height - foto.naturalHeight * sf) / 2 - m, foto.naturalWidth * sf + m * 2, foto.naturalHeight * sf + m * 2)
+        gn.filter = 'none'
+      } else pintarChico()
+      gn.fillStyle = 'rgba(196, 206, 218, 0.38)'
+      gn.fillRect(0, 0, niebla.width, niebla.height)
+      // manchas: el vaho no es parejo
+      for (let i = 0; i < 9; i++) {
+        const x = Math.random() * niebla.width, y = Math.random() * niebla.height
+        const r = (0.25 + Math.random() * 0.45) * Math.max(niebla.width, niebla.height)
+        const g = gn.createRadialGradient(x, y, 0, x, y, r)
+        const a = (Math.random() * 0.1).toFixed(3)
+        g.addColorStop(0, `rgba(225, 232, 240, ${a})`); g.addColorStop(1, 'rgba(225, 232, 240, 0)')
+        gn.fillStyle = g; gn.fillRect(0, 0, niebla.width, niebla.height)
+      }
+    }
+    foto.onload = pintarNiebla
     const ajustar = () => {
       vista.width = innerWidth; vista.height = innerHeight
       const viejo = document.createElement('canvas')
-      viejo.width = mascara.width; viejo.height = mascara.height
-      if (viejo.width) viejo.getContext('2d')!.drawImage(mascara, 0, 0)
-      mascara.width = Math.ceil(innerWidth * ESC); mascara.height = Math.ceil(innerHeight * ESC)
-      if (viejo.width) gm.drawImage(viejo, 0, 0, mascara.width, mascara.height)
+      viejo.width = limpio.width; viejo.height = limpio.height
+      if (viejo.width) viejo.getContext('2d')!.drawImage(limpio, 0, 0)
+      limpio.width = Math.ceil(innerWidth * ESC); limpio.height = Math.ceil(innerHeight * ESC)
+      if (viejo.width) gl2.drawImage(viejo, 0, 0, limpio.width, limpio.height)
+      pintarNiebla()
     }
     ajustar()
-    let ultimoTrazo = -1e9
-    let limpia = true
-    let antes: { x: number; y: number } | null = null
+
     const grosor = () => {
       const r = ranura.current?.getBoundingClientRect()
       return r ? GROSOR_LOGO * r.height / LETRAS_H : 14
     }
-    const linea = (x0: number, y0: number, x1: number, y1: number) => {
-      const g = grosor()
-      gm.globalCompositeOperation = 'source-over'
-      gm.strokeStyle = '#fff'; gm.lineCap = 'round'; gm.lineJoin = 'round'
-      gm.lineWidth = g * ESC
-      gm.beginPath(); gm.moveTo(x0 * ESC, y0 * ESC); gm.lineTo(x1 * ESC, y1 * ESC); gm.stroke()
-      ultimoTrazo = performance.now(); limpia = false
-      // las gotas que toca el dedo desaparecen (la librería tiene el eje y hacia arriba)
-      const lista = gotas.current
-      if (lista) {
-        const k = escalaLib.current, H = innerHeight
-        const ax = x0 * k, ay = (H - y0) * k, bx = x1 * k, by = (H - y1) * k
-        for (const d of lista) {
-          if (!d.destroied && distSegmento(d.pos.x, d.pos.y, ax, ay, bx, by) < (g / 2) * k + d.size.x * 0.25) d.destroied = true
-        }
-      }
+    let ultimoTrazo = -1e9
+    const linea = (x0: number, y0: number, x1: number, y1: number, ancho: number) => {
+      gl2.globalCompositeOperation = 'source-over'
+      gl2.strokeStyle = '#fff'; gl2.lineCap = 'round'; gl2.lineJoin = 'round'
+      gl2.lineWidth = ancho * ESC
+      gl2.beginPath(); gl2.moveTo(x0 * ESC, y0 * ESC); gl2.lineTo(x1 * ESC, y1 * ESC); gl2.stroke()
     }
+
+    // Puntos de donde pueden escurrir gotitas: los trazos recientes del visitante
+    const puntos: { x: number; y: number; t: number }[] = []
+    type Gotita = { x: number; y: number; ancho: number; vel: number; resta: number; quieta: number; fin: number; muere: number }
+    const gotitas: Gotita[] = []
+    let siguienteGotita = performance.now() + 1500
+    const soltarGotita = (x: number, y: number, ancho: number) => {
+      gotitas.push({ x, y, ancho, vel: 0, resta: 30 + Math.random() * 170, quieta: 0, fin: 0, muere: 0 })
+    }
+
+    let antes: { x: number; y: number } | null = null
     const bajar = (e: PointerEvent) => {
       const t = e.target as HTMLElement | null
       if (t?.closest?.('.orbe, button, a, .leyenda, .boton-bloom')) return
       antes = { x: e.clientX, y: e.clientY }
-      linea(e.clientX, e.clientY, e.clientX + 0.1, e.clientY)
+      linea(e.clientX, e.clientY, e.clientX + 0.1, e.clientY, grosor())
+      ultimoTrazo = performance.now()
       alDibujarRef.current?.()
     }
     const mover = (e: PointerEvent) => {
       if (!antes) return
+      const g = grosor()
       const pts = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e]
       for (const q of pts.length ? pts : [e]) {
-        linea(antes.x, antes.y, q.clientX, q.clientY)
+        linea(antes.x, antes.y, q.clientX, q.clientY, g)
         antes = { x: q.clientX, y: q.clientY }
+        const ult = puntos[puntos.length - 1]
+        if (!ult || Math.hypot(ult.x - q.clientX, ult.y - q.clientY) > 16) {
+          puntos.push({ x: q.clientX, y: q.clientY, t: performance.now() })
+          if (puntos.length > 200) puntos.shift()
+        }
       }
+      ultimoTrazo = performance.now()
     }
     const subir = () => { antes = null }
     addEventListener('pointerdown', bajar)
@@ -226,30 +259,95 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
     addEventListener('pointercancel', subir)
     addEventListener('resize', ajustar)
 
-    // Cada cuadro: la foto nítida recortada con la máscara; la máscara se va empañando
-    let raf = 0, ultimoVaho = performance.now()
+    const quieto = sinMovimiento()
+    let raf = 0, antesCuadro = performance.now(), ultimoVaho = performance.now()
     const cuadro = (ahora: number) => {
       raf = requestAnimationFrame(cuadro)
-      if (limpia) return
-      // vuelve el vaho: primero aguanta unos segundos, luego se desvanece
+      const dt = Math.min((ahora - antesCuadro) / 1000, 0.05)
+      antesCuadro = ahora
+      const r = ranura.current?.getBoundingClientRect()
+      const k = r ? r.height / LETRAS_H : 1
+      const g = grosor()
+
+      // El vaho vuelve sobre lo limpiado: aguanta unos segundos y luego se cierra poco a poco
       if (ahora - ultimoVaho > 250) {
         ultimoVaho = ahora
-        if (ahora - ultimoTrazo > 3000) {
-          gm.globalCompositeOperation = 'destination-out'
-          gm.fillStyle = 'rgba(0,0,0,0.045)'
-          gm.fillRect(0, 0, mascara.width, mascara.height)
-        }
-        if (ahora - ultimoTrazo > 28000) { gm.clearRect(0, 0, mascara.width, mascara.height); limpia = true }
+        gl2.globalCompositeOperation = 'destination-out'
+        gl2.fillStyle = ahora - ultimoTrazo > 3000 ? 'rgba(0,0,0,0.05)' : 'rgba(0,0,0,0.012)'
+        gl2.fillRect(0, 0, limpio.width, limpio.height)
+        if (ahora - ultimoTrazo > 30000 && !gotitas.length) gl2.clearRect(0, 0, limpio.width, limpio.height)
+        while (puntos.length && ahora - puntos[0].t > 12000) puntos.shift()
       }
+
+      // Aliento sobre el logo: se empaña y luego se vuelve a escribir de arriba abajo
+      const ta = (ahora - alientoT0.current) / 1000
+      let logoAlfa = 1, logoHasta = 1
+      if (ta >= 0 && ta < 4) {
+        if (ta < 1.3) logoAlfa = Math.max(0, 1 - ta / 0.35)
+        else { logoHasta = Math.min(1, (ta - 1.3) / 2.6); logoAlfa = 0.5 + 0.5 * logoHasta }
+      }
+
+      // Gotitas que escurren desde el logo o desde los trazos
+      if (!quieto && ahora > siguienteGotita && gotitas.length < 6) {
+        siguienteGotita = ahora + 900 + Math.random() * 2600
+        const recientes = puntos.filter(p => ahora - p.t < 9000)
+        if (recientes.length && Math.random() < 0.6) {
+          const p = recientes[Math.floor(Math.random() * recientes.length)]
+          soltarGotita(p.x, p.y + g * 0.3, g * (0.4 + Math.random() * 0.2))
+        } else if (r && logoAlfa > 0.9 && logoHasta >= 1) {
+          const p = PUNTOS_LOGO[Math.floor(Math.random() * PUNTOS_LOGO.length)]
+          soltarGotita(r.left + p[0] * k, r.top + p[1] * k + g * 0.3, g * (0.4 + Math.random() * 0.2))
+        }
+      }
+      for (const d of gotitas) {
+        if (d.resta > 0) {
+          // avanza a tirones: se detiene, junta agua y vuelve a correr
+          if (d.quieta > 0) d.quieta -= dt
+          else {
+            d.vel = Math.min(d.vel + 220 * dt, 70 + d.ancho * 3)
+            if (Math.random() < dt * 1.2) { d.quieta = 0.2 + Math.random() * 0.9; d.vel = 0 }
+          }
+          const paso = d.vel * dt
+          const x1 = d.x + (Math.random() - 0.5) * 0.6
+          linea(d.x, d.y, x1, d.y + paso, d.ancho * 0.7)
+          d.x = x1; d.y += paso; d.resta -= paso
+          if (d.resta <= 0) d.fin = ahora
+        } else if (ahora - d.fin > 9000) d.muere = 1
+      }
+      for (let i = gotitas.length - 1; i >= 0; i--) if (gotitas[i].muere) gotitas.splice(i, 1)
+
+      // Pintar: el vaho completo y luego se le quita lo limpiado
       gv.globalCompositeOperation = 'source-over'
       gv.clearRect(0, 0, vista.width, vista.height)
-      if (limpia || !foto.complete || !foto.naturalWidth) return
-      // la foto como "cover", igual que el fondo
-      const s = Math.max(vista.width / foto.naturalWidth, vista.height / foto.naturalHeight)
-      const w = foto.naturalWidth * s, h = foto.naturalHeight * s
-      gv.drawImage(foto, (vista.width - w) / 2, (vista.height - h) / 2, w, h)
-      gv.globalCompositeOperation = 'destination-in'
-      gv.drawImage(mascara, 0, 0, vista.width, vista.height)
+      // el vaho deja ver apenas las gotas de afuera
+      gv.globalAlpha = 0.8
+      gv.drawImage(niebla, 0, 0, vista.width, vista.height)
+      gv.globalAlpha = 1
+      gv.globalCompositeOperation = 'destination-out'
+      gv.drawImage(limpio, 0, 0, vista.width, vista.height)
+      if (r && logoAlfa > 0) {
+        const x = r.left - MARGEN.lado * k, y = r.top - MARGEN.arriba * k
+        const w = (LETRAS_W + MARGEN.lado * 2) * k, h = (LETRAS_H + MARGEN.arriba + MARGEN.abajo) * k
+        gv.save()
+        gv.beginPath(); gv.rect(x, y, w, h * logoHasta); gv.clip()
+        gv.globalAlpha = logoAlfa
+        gv.drawImage(logo, x, y, w, h)
+        gv.restore()
+      }
+      // la gotita misma: una perla de agua al frente de cada camino
+      gv.globalCompositeOperation = 'source-over'
+      gv.globalAlpha = 1
+      for (const d of gotitas) {
+        const vida = d.resta > 0 ? 1 : Math.max(0, 1 - (ahora - d.fin) / 9000)
+        if (vida <= 0) continue
+        const rr = d.ancho * 0.5
+        const gr = gv.createRadialGradient(d.x - rr * 0.3, d.y - rr * 0.35, rr * 0.1, d.x, d.y, rr)
+        gr.addColorStop(0, `rgba(255,255,255,${0.55 * vida})`)
+        gr.addColorStop(0.5, `rgba(200,212,226,${0.18 * vida})`)
+        gr.addColorStop(1, `rgba(20,26,34,${0.35 * vida})`)
+        gv.fillStyle = gr
+        gv.beginPath(); gv.ellipse(d.x, d.y, rr, rr * 1.15, 0, 0, Math.PI * 2); gv.fill()
+      }
     }
     raf = requestAnimationFrame(cuadro)
     return () => {
@@ -259,46 +357,14 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
       removeEventListener('pointerup', subir)
       removeEventListener('pointercancel', subir)
       removeEventListener('resize', ajustar)
-      gv.clearRect(0, 0, vista.width, vista.height)
     }
-  }, [activo, ranura])
-
-  // La ventana con el logo sigue al hueco del logo
-  useEffect(() => {
-    let raf = 0
-    const cuadro = () => {
-      const r = ranura.current?.getBoundingClientRect()
-      const v = ventana.current
-      if (r && v && activoRef.current) {
-        const k = r.height / LETRAS_H
-        v.style.maskPosition = `${r.left - MARGEN.lado * k}px ${r.top - MARGEN.arriba * k}px`
-        v.style.maskSize = `${(LETRAS_W + MARGEN.lado * 2) * k}px ${(LETRAS_H + MARGEN.arriba + MARGEN.abajo) * k}px`
-        v.style.webkitMaskPosition = v.style.maskPosition
-        v.style.webkitMaskSize = v.style.maskSize
-      }
-      raf = requestAnimationFrame(cuadro)
-    }
-    raf = requestAnimationFrame(cuadro)
-    return () => cancelAnimationFrame(raf)
-  }, [ranura])
-
-  // Aliento: el logo se empaña y luego reaparece
-  useEffect(() => {
-    if (!aliento || !ventana.current) return
-    const v = ventana.current
-    v.classList.remove('reaparece')
-    v.classList.add('empanada')
-    const t = setTimeout(() => { v.classList.remove('empanada'); v.classList.add('reaparece') }, 1300)
-    return () => clearTimeout(t)
-  }, [aliento])
+  }, [activo, ranura, logoMascara])
 
   return (
     <div className="rainy-dos" aria-hidden="true" style={activo ? undefined : { display: 'none' }}>
       <canvas ref={lienzo} className="rainy-dos-lienzo" />
-      <canvas ref={trazos} className="rainy-dos-trazos" />
       {error && <div className="rainy-dos-respaldo" />}
-      <div ref={ventana} className="rainy-dos-ventana"
-        style={{ maskImage: `url(${mascara})`, WebkitMaskImage: `url(${mascara})` }} />
+      <canvas ref={vaho} className="rainy-dos-vaho" />
     </div>
   )
 }
