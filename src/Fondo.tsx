@@ -150,7 +150,8 @@ function Logo({ modo }: { modo: Modo }) {
     if (!g) return
     if (!ranura) { g.visible = false; return }
     const r = ranura.getBoundingClientRect()
-    g.visible = estado.modo !== 'rainy' && r.bottom > -200 && r.top < size.height + 200
+    // en rainy el logo va en el vaho y en noodle es un fideo dentro de la sopa (2D): aquí no se dibuja
+    g.visible = estado.modo !== 'rainy' && estado.modo !== 'noodle' && r.bottom > -200 && r.top < size.height + 200
     if (!g.visible) return
     dt = Math.min(dt, 1 / 20)
 
@@ -330,6 +331,8 @@ function Composicion() {
     }
 
     u.uEncendido.value = estado.encendido
+    // en noodle la sopa tapa todo con su propio lienzo: no hace falta dibujar aquí
+    if (pesos.y > 0.999) return
     gl.setRenderTarget(objetivo)
     gl.setClearColor(0x000000, 0)
     gl.clear()
