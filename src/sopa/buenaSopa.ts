@@ -569,23 +569,31 @@ export function iniciarSopa(canvas, opciones) {
     const l = alReves ? FIDEOS[i].slice().reverse() : FIDEOS[i]
     l.forEach(function (p) {
       const prev = camino[camino.length - 1]
-      if (!prev || Math.hypot(prev[0] - p[0], prev[1] - p[1]) > 0.5) camino.push(p)
+      if (!prev || Math.hypot(prev[0] - p[0], prev[1] - p[1]) > 0.5) camino.push([p[0], p[1], i])
     })
   })
   // Puntos cada ~4 unidades del SVG a lo largo del camino (también rellena el puente)
   const fideo = []
   const PASO = 4
   for (let i = 0; i < camino.length - 1; i++) {
-    const [x0, y0] = camino[i]
-    const [x1, y1] = camino[i + 1]
+    const [x0, y0, t0] = camino[i]
+    const [x1, y1, t1] = camino[i + 1]
+    const puente = t0 === 2 && t1 === 5 // el tramo recto entre la O de arriba y la de en medio
     const tramos = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / PASO))
     for (let n = 0; n < tramos; n++) {
       const t = n / tramos
-      fideo.push({ rx: x0 + (x1 - x0) * t, ry: y0 + (y1 - y0) * t, ox: 0, oy: 0, vx: 0, vy: 0 })
+      fideo.push({ rx: x0 + (x1 - x0) * t, ry: y0 + (y1 - y0) * t, ox: 0, oy: 0, vx: 0, vy: 0, puente })
     }
   }
   const ultimo = camino[camino.length - 1]
   fideo.push({ rx: ultimo[0], ry: ultimo[1], ox: 0, oy: 0, vx: 0, vy: 0 })
+  // El puente (de la O de arriba a la O de en medio) pasa por DEBAJO de las orillas de las O:
+  // se dibuja primero y el resto del fideo encima.
+  const p0 = fideo.findIndex(function (p) { return p.puente })
+  let p1 = p0
+  while (p1 + 1 < fideo.length && fideo[p1 + 1].puente) p1++
+  p1 = Math.min(fideo.length - 1, p1 + 1)
+  const capas = p0 < 0 ? [[[0, fideo.length - 1]]] : [[[p0 - 1, p1 + 1]], [[0, p0], [p1, fideo.length - 1]]]
   let logo = { x: 0, y: 0, k: 1 } // esquina del logo en px y escala (px por unidad del SVG)
 
   function medirLogo() {
@@ -625,25 +633,32 @@ export function iniciarSopa(canvas, opciones) {
     }
   }
 
-  function trazarFideo() {
+  function trazarFideo(tramos) {
     const k = logo.k
     ctx.beginPath()
-    fideo.forEach(function (p, i) {
-      const x = logo.x + p.rx * k + p.ox
-      const y = logo.y + p.ry * k + p.oy
-      if (i === 0) ctx.moveTo(x, y)
-      else ctx.lineTo(x, y)
+    tramos.forEach(function ([a, b]) {
+      for (let i = a; i <= b; i++) {
+        const p = fideo[i]
+        const x = logo.x + p.rx * k + p.ox
+        const y = logo.y + p.ry * k + p.oy
+        if (i === a) ctx.moveTo(x, y)
+        else ctx.lineTo(x, y)
+      }
     })
   }
 
   function drawNoodle() {
+    capas.forEach(dibujarCapa)
+  }
+
+  function dibujarCapa(tramos) {
     const k = logo.k
     const grueso = RADIO_FIDEO * 2 * k
     ctx.save()
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
     // sombra en la sopa, lejos de la lámpara (arriba a la izquierda)
-    trazarFideo()
+    trazarFideo(tramos)
     ctx.shadowColor = 'rgba(92, 16, 0, 0.6)'
     ctx.shadowBlur = grueso * 0.35
     ctx.shadowOffsetX = grueso * 0.35
@@ -664,7 +679,7 @@ export function iniciarSopa(canvas, opciones) {
     ctx.lineWidth = grueso * 0.62
     ctx.stroke()
     ctx.translate(-grueso * 0.12, -grueso * 0.14)
-    trazarFideo()
+    trazarFideo(tramos)
     ctx.strokeStyle = 'rgba(255, 249, 228, 0.85)'
     ctx.lineWidth = grueso * 0.22
     ctx.stroke()
