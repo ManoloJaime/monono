@@ -183,7 +183,7 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
         gn.drawImage(foto, (niebla.width - foto.naturalWidth * sf) / 2 - m, (niebla.height - foto.naturalHeight * sf) / 2 - m, foto.naturalWidth * sf + m * 2, foto.naturalHeight * sf + m * 2)
         gn.filter = 'none'
       } else pintarChico()
-      gn.fillStyle = 'rgba(196, 206, 218, 0.38)'
+      gn.fillStyle = 'rgba(196, 206, 218, 0.24)'
       gn.fillRect(0, 0, niebla.width, niebla.height)
       // manchas: el vaho no es parejo
       for (let i = 0; i < 9; i++) {
@@ -261,6 +261,7 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
 
     const quieto = sinMovimiento()
     let raf = 0, antesCuadro = performance.now(), ultimoVaho = performance.now()
+    let alientoVisto = alientoT0.current, borrado = true
     const cuadro = (ahora: number) => {
       raf = requestAnimationFrame(cuadro)
       const dt = Math.min((ahora - antesCuadro) / 1000, 0.05)
@@ -281,6 +282,19 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
 
       // Aliento sobre el logo: se empaña y luego se vuelve a escribir de arriba abajo
       const ta = (ahora - alientoT0.current) / 1000
+      // ...y con el mismo aliento se empañan también todos los trazos y sus gotitas
+      if (ta >= 0 && ta < 0.4) {
+        gl2.globalCompositeOperation = 'destination-out'
+        gl2.fillStyle = 'rgba(0,0,0,0.3)'
+        gl2.fillRect(0, 0, limpio.width, limpio.height)
+      } else if (ta >= 0.4 && !borrado) {
+        borrado = true
+        gl2.clearRect(0, 0, limpio.width, limpio.height)
+        gotitas.length = 0
+        puntos.length = 0
+      }
+      if (ta < 0) borrado = false
+      if (alientoT0.current !== alientoVisto) { alientoVisto = alientoT0.current; borrado = false }
       let logoAlfa = 1, logoHasta = 1
       if (ta >= 0 && ta < 4) {
         if (ta < 1.3) logoAlfa = Math.max(0, 1 - ta / 0.35)
@@ -320,7 +334,7 @@ export default function RainyDos({ ranura, aliento, activo, alDibujar }: {
       gv.globalCompositeOperation = 'source-over'
       gv.clearRect(0, 0, vista.width, vista.height)
       // el vaho deja ver apenas las gotas de afuera
-      gv.globalAlpha = 0.8
+      gv.globalAlpha = 0.55
       gv.drawImage(niebla, 0, 0, vista.width, vista.height)
       gv.globalAlpha = 1
       gv.globalCompositeOperation = 'destination-out'
