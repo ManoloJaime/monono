@@ -8,7 +8,8 @@ const ABC = 'AAABCDEEEFGHIIJKLMNNOOOOPQRSSTUUVWXYZ'
 
 type Letra = {
   x: number; y: number // relativo al centro del tazón, en px
-  vx: number; vy: number
+  vx: number; vy: number // empujón (al revolver), aparte de la corriente
+  r0: number // distancia al centro a la que tiende a volver (para que no se amontonen en la orilla)
   ang: number; giro: number
   ch: string; tam: number; fase: number
 }
@@ -57,7 +58,7 @@ export default function SopaLetras({ ranura }: { ranura: React.RefObject<HTMLBut
         if (!fueraDelLogo(x, y)) continue
         if (letras.some(l => Math.hypot(l.x - x, l.y - y) < tam * 1.1)) continue
         letras.push({
-          x, y, vx: 0, vy: 0,
+          x, y, vx: 0, vy: 0, r0: rr,
           ang: Math.random() * Math.PI * 2, giro: (Math.random() - 0.5) * 0.3,
           ch: ABC[Math.floor(Math.random() * ABC.length)],
           tam: tam * (0.85 + Math.random() * 0.3), fase: Math.random() * 10,
@@ -111,16 +112,24 @@ export default function SopaLetras({ ranura }: { ranura: React.RefObject<HTMLBut
         remolino += (0.12 * Math.sign(remolino || 1) - remolino) * (1 - Math.exp(-dt * 0.35))
         const z = zonaLogo()
         for (const l of letras) {
-          // corriente: giro alrededor del centro, más rápido cerca del centro
+          // corriente: giran alrededor del centro (rotación exacta, sin que se vayan abriendo)
           const d = Math.hypot(l.x, l.y) || 1
           const w = remolino * (1.2 - 0.5 * d / R)
-          const fx = -l.y * w, fy = l.x * w
-          const k = 1 - Math.exp(-dt * 1.6)
-          l.vx += (fx - l.vx) * k; l.vy += (fy - l.vy) * k
-          // un poco de vaivén para que no se vea mecánico
-          l.vx += Math.sin(ahora * 0.0007 + l.fase) * 2 * dt
-          l.vy += Math.cos(ahora * 0.0009 + l.fase * 1.3) * 2 * dt
+          const ca = Math.cos(w * dt), sa = Math.sin(w * dt)
+          const rx = l.x * ca - l.y * sa, ry = l.x * sa + l.y * ca
+          l.x = rx; l.y = ry
+          // los empujones se calman; un poco de vaivén para que no se vea mecánico
+          const fr = Math.exp(-dt * 1.4)
+          l.vx *= fr; l.vy *= fr
+          l.vx += Math.sin(ahora * 0.0007 + l.fase) * 6 * dt
+          l.vy += Math.cos(ahora * 0.0009 + l.fase * 1.3) * 6 * dt
           l.x += l.vx * dt; l.y += l.vy * dt
+          // cada letra vuelve poco a poco a su distancia del centro
+          const d2 = Math.hypot(l.x, l.y) || 1
+          const k = 1 - Math.exp(-dt * 0.5)
+          const nuevaD = d2 + (l.r0 - d2) * k
+          l.x *= nuevaD / d2; l.y *= nuevaD / d2
+          l.r0 += (d2 - l.r0) * (1 - Math.exp(-dt * 0.04))
           // giran con el caldo y con su propio giro, que se va calmando
           l.ang += (w * 0.6 + l.giro) * dt
           l.giro *= Math.exp(-dt * 0.8)
@@ -131,6 +140,7 @@ export default function SopaLetras({ ranura }: { ranura: React.RefObject<HTMLBut
             l.x = nx * lim; l.y = ny * lim
             const vn = l.vx * nx + l.vy * ny
             if (vn > 0) { l.vx -= vn * nx * 1.4; l.vy -= vn * ny * 1.4 }
+            l.r0 = Math.min(l.r0, lim * 0.95)
           }
           // el logo las aparta con suavidad
           if (z) {
