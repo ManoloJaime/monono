@@ -2,6 +2,12 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<script>
+  /* monono.art era la página de Bajón del Barrio: los enlaces viejos con #sección o ?parámetros (QR del menú, ?stats=off) se mandan a su nueva dirección */
+  if ((location.search || (location.hash && location.hash !== '#proyectos')) && location.hostname === 'monono.art')
+    location.replace('https://bajon.monono.art/' + location.search + location.hash);
+</script>
+
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monono · Proyectos web</title>
 <meta name="description" content="Monono: proyectos de diseño y desarrollo web hechos a mano en México.">
@@ -167,7 +173,7 @@
     <p class="intro">Estos son los proyectos que ya están en línea.</p>
     <ul class="proyectos">
       <li class="proyecto bajon vidrio">
-        <a href="https://monono.art">
+        <a href="https://bajon.monono.art">
           <div class="vista"><img src="img/bajon.svg" alt=""></div>
           <div>
             <h3>Bajón del Barrio</h3>
