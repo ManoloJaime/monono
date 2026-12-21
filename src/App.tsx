@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { estado, hayWebGL2, sinMovimiento } from './estado'
+import { estado, hayWebGL2, sinMovimiento, radioCuenco, type Modo } from './estado'
 import { LETRAS_D, LETRAS_W, LETRAS_H } from './letras'
 import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido } from './sonido'
 
@@ -99,25 +99,43 @@ function Orbita({ ranura, activo, setActivo }: {
       if (r) {
         const cx = r.left + r.width / 2
         const cy = r.top + r.height / 2
-        const W = innerWidth
-        const rx = Math.min(W / 2 - 64, Math.max(r.width * 1.5, 380))
-        const ry = r.height * (W < 640 ? 1.0 : 0.78) // en celular la órbita es más alta que ancha
+        const W = innerWidth, H = innerHeight
         const t = ahora / 1000
+        const barcos: { x: number; y: number }[] = []
         orbes.current.forEach((el, i) => {
           if (!el) return
           const a = angulo + (i * Math.PI * 2) / PROYECTOS.length
-          const z = Math.sin(a) // 1 = al frente (abajo), -1 = detrás (arriba)
-          const flota = quieto ? 0 : Math.sin(t * 0.9 + i * 2.1) * 8
-          const x = cx + Math.cos(a) * rx
-          const y = cy + z * ry + flota
-          const frente = (z + 1) / 2
           const esActivo = activoRef.current === i
-          const esc = esActivo ? 1.15 : 0.7 + 0.38 * frente
-          el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${esc.toFixed(3)})`
-          el.style.opacity = String(esActivo ? 1 : 0.55 + 0.45 * frente)
-          el.style.filter = esActivo || frente > 0.6 ? 'none' : `blur(${((0.6 - frente) * 4).toFixed(2)}px)`
-          el.style.zIndex = String(esActivo ? 30 : Math.round(10 + frente * 10))
+          if (estado.modo === 'noodle') {
+            // Navegan en el caldo: dan vueltas con la corriente y se mecen
+            const R = radioCuenco(W, H)
+            const rr = Math.min(R * 0.66, W / 2 - 52) * (1 + (quieto ? 0 : Math.sin(t * 0.35 + i * 2.4) * 0.06))
+            const x = cx + Math.cos(a * 0.8) * rr
+            const y = cy + Math.sin(a * 0.8) * rr
+            const mece = quieto ? 0 : Math.sin(t * 1.1 + i * 1.7) * 7
+            const sube = quieto ? 1 : 1 + Math.sin(t * 1.4 + i) * 0.03
+            el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) rotate(${mece.toFixed(2)}deg) scale(${((esActivo ? 1.12 : 1) * sube).toFixed(3)})`
+            el.style.opacity = '1'
+            el.style.filter = 'none'
+            el.style.zIndex = String(esActivo ? 30 : 20)
+            barcos.push({ x, y: y - el.offsetHeight * 0.12 })
+          } else {
+            // Giran en un anillo inclinado alrededor del logo
+            const rx = Math.min(W / 2 - 64, Math.max(r.width * 1.5, 380))
+            const ry = r.height * (W < 640 ? 1.0 : 0.78) // en celular la órbita es más alta que ancha
+            const z = Math.sin(a) // 1 = al frente (abajo), -1 = detrás (arriba)
+            const flota = quieto ? 0 : Math.sin(t * 0.9 + i * 2.1) * 8
+            const x = cx + Math.cos(a) * rx
+            const y = cy + z * ry + flota
+            const frente = (z + 1) / 2
+            const esc = esActivo ? 1.15 : 0.7 + 0.38 * frente
+            el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${esc.toFixed(3)})`
+            el.style.opacity = String(esActivo ? 1 : 0.55 + 0.45 * frente)
+            el.style.filter = esActivo || frente > 0.6 ? 'none' : `blur(${((0.6 - frente) * 4).toFixed(2)}px)`
+            el.style.zIndex = String(esActivo ? 30 : Math.round(10 + frente * 10))
+          }
         })
+        estado.barcos = barcos
       }
       raf = requestAnimationFrame(cuadro)
     }
@@ -177,6 +195,29 @@ function Leyenda({ activo, setActivo }: { activo: number | null; setActivo: (i: 
   )
 }
 
+/* ---------- Selector de modo ---------- */
+const CLAVE_MODO = 'monono-modo'
+function modoGuardado(): Modo {
+  try { return localStorage.getItem(CLAVE_MODO) === 'noodle' ? 'noodle' : 'etereo' } catch { return 'etereo' }
+}
+
+function SelectorModo({ modo, cambiar }: { modo: Modo; cambiar: (m: Modo) => void }) {
+  const opciones: { valor: Modo; texto: string }[] = [
+    { valor: 'etereo', texto: 'Etéreo' },
+    { valor: 'noodle', texto: 'Noodle' },
+  ]
+  return (
+    <div className="selector-modo" role="radiogroup" aria-label="Modo de presentación">
+      {opciones.map(o => (
+        <button key={o.valor} type="button" role="radio" aria-checked={modo === o.valor}
+          className={modo === o.valor ? 'elegido' : ''} onClick={() => cambiar(o.valor)}>
+          {o.texto}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /* ---------- Botón de sonido ---------- */
 function BotonSonido() {
   const [on, setOn] = useState(sonidoActivo())
@@ -196,6 +237,7 @@ export default function App() {
   const [conWebGL] = useState(hayWebGL2)
   const [escenaLista, setEscenaLista] = useState(false)
   const [activo, setActivo] = useState<number | null>(null)
+  const [modo, setModo] = useState<Modo>(modoGuardado)
   const ranura = useRef<HTMLButtonElement>(null)
   usePuntero()
 
@@ -207,6 +249,19 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('con-webgl', conWebGL && escenaLista)
   }, [conWebGL, escenaLista])
+
+  useEffect(() => {
+    estado.modo = modo
+    document.documentElement.classList.toggle('modo-noodle', modo === 'noodle')
+    try { localStorage.setItem(CLAVE_MODO, modo) } catch { /* sin almacenamiento */ }
+  }, [modo])
+
+  const cambiarModo = (m: Modo) => {
+    if (m === modo) return
+    setModo(m)
+    estado.separar++ // las letras se separan y vuelven ya con la nueva forma
+    sonidos.separar()
+  }
 
   // Tocar o enfocar fuera de los proyectos cierra la descripción
   useEffect(() => {
@@ -231,9 +286,10 @@ export default function App() {
       {!verLogo && <div className="fondo-css" aria-hidden="true" />}
       {conWebGL && (
         <Suspense fallback={null}>
-          <Fondo alListo={() => setEscenaLista(true)} />
+          <Fondo alListo={() => setEscenaLista(true)} modo={modo} />
         </Suspense>
       )}
+      <SelectorModo modo={modo} cambiar={cambiarModo} />
       <BotonSonido />
       <main className="cielo">
         <h1 className="oculto">Monono</h1>

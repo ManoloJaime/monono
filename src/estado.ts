@@ -1,6 +1,8 @@
 // Estado compartido entre el DOM (React) y la escena WebGL, sin re-renders:
 // la escena lo lee en cada cuadro.
 
+export type Modo = 'etereo' | 'noodle'
+
 export const estado = {
   /** Puntero en px CSS de la ventana */
   px: -9999,
@@ -14,6 +16,15 @@ export const estado = {
   ranuraLogo: null as HTMLElement | null,
   /** Se incrementa para pedir que las letras se separen */
   separar: 0,
+  /** Modo de presentación */
+  modo: 'etereo' as Modo,
+  /** Posición (px CSS) de cada proyecto que navega en la sopa, para dibujar sus ondas */
+  barcos: [] as { x: number; y: number }[],
+}
+
+/** Radio del plato de sopa en px CSS: en celular el plato se sale un poco por los lados */
+export function radioCuenco(W: number, H: number) {
+  return Math.min(W < 640 ? W * 0.62 : W * 0.45, H * 0.42)
 }
 
 export const sinMovimiento = () =>
