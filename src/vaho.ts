@@ -56,7 +56,7 @@ export function dibujoLogo(): HTMLCanvasElement {
 /** Segundos que tarda un trazo del visitante en volver a empañarse por completo */
 export const DURACION_VAHO = 20
 /** Segundos que tarda el camino de una gota en volver a empañarse */
-export const DURACION_RASTRO = 11
+export const DURACION_RASTRO = 7
 
 export class Huella {
   datos = new Uint8Array(4)

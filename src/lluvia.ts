@@ -167,7 +167,7 @@ export function avanzarAgua(dt: number, quieto: boolean) {
       if (g.muerta) continue
       // las gotas pesadas acumulan ganas de resbalar; a veces se sueltan
       if (g.vy === 0) {
-        if (g.r > limiteResbalar && Math.random() < dt * (g.r - limiteResbalar) * 0.25) g.impulso = azar(1, 2.5)
+        if (g.r > limiteResbalar && Math.random() < dt * (g.r - limiteResbalar) * 0.1) g.impulso = azar(1, 2.5)
         if (g.impulso > 0) g.vy = 5
       }
       if (g.vy > 0) {
@@ -194,7 +194,7 @@ export function avanzarAgua(dt: number, quieto: boolean) {
         gg.beginPath(); gg.arc(g.x * agua.escala, g.y * agua.escala, g.r * 0.95 * agua.escala, 0, Math.PI * 2); gg.fill()
         gg.restore()
         // y limpia el vaho
-        agua.alLimpiar?.(x0, y0, g.x, g.y, g.r * 1.15)
+        agua.alLimpiar?.(x0, y0, g.x, g.y, g.r * 1.7)
         if (g.y - g.r > H + 10) g.muerta = true
       } else {
         g.estira *= 1 - Math.min(dt * 4, 1)
@@ -207,7 +207,7 @@ export function avanzarAgua(dt: number, quieto: boolean) {
         for (const o of l) {
           if (o === g || o.muerta || g.muerta) continue
           const dist = Math.hypot(o.x - g.x, o.y - g.y)
-          if (dist > (g.r + o.r) * 0.85) continue
+          if (dist > (g.r + o.r) * 0.78) continue
           const [grande, chica] = g.r >= o.r || g.vy > 0 ? [g, o] : [o, g]
           grande.r = Math.min(26, Math.sqrt(grande.r * grande.r + chica.r * chica.r * 0.85))
           grande.impulso += chica.vy > 0 ? 0.6 : 0.15

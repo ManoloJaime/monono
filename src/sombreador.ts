@@ -354,7 +354,7 @@ float limpiado(vec2 p) {
   float e = edadHuella(uTrazo, p);
   if (e >= 0.0) m = max(m, 1.0 - vahoQueVuelve(p, e, uDuracionVaho));
   e = edadHuella(uRastro, p);
-  if (e >= 0.0) m = max(m, (1.0 - vahoQueVuelve(p, e, uDuracionRastro)) * 0.85);
+  if (e >= 0.0) m = max(m, (1.0 - vahoQueVuelve(p, e, uDuracionRastro)) * 0.55);
 
   // un círculo limpio detrás de cada proyecto
   for (int i = 0; i < ${MAX_BARCOS}; i++) {
