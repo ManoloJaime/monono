@@ -605,10 +605,10 @@ export function iniciarSopa(canvas, opciones) {
   // mantienen de una pieza, así que se dobla como pasta y luego vuelve a dibujar MONONO.
   function moverFideo(dt) {
     const k = logo.k
-    const limite = 170 * k // puede alejarse bastante de su lugar
+    const limite = 140 * k // puede alejarse bastante de su lugar
     // mientras la sopa se mueve el resorte casi no jala; cuando se calma, regresa a MONONO
-    const calma = Math.max(0, 1 - flow * 5)
-    const resorte = 1 + 4 * calma * calma
+    const calma = Math.max(0, 1 - flow * 10)
+    const resorte = 1.5 + 6 * calma * calma
     for (const p of fideo) {
       const x = (logo.x + (p.rx + p.ox / k) * k - cx) / soupR
       const y = (logo.y + (p.ry + p.oy / k) * k - cy) / soupR
@@ -1150,6 +1150,12 @@ export function iniciarSopa(canvas, opciones) {
       get cx() { return cx },
       get cy() { return cy },
       get radio() { return soupR },
+      get flujo() { return flow },
+      get desvio() {
+        let m = 0
+        for (const p of fideo) m = Math.max(m, Math.hypot(p.ox, p.oy))
+        return m
+      },
     })
   }
 
