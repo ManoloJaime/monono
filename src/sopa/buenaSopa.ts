@@ -605,16 +605,17 @@ export function iniciarSopa(canvas, opciones) {
   // mantienen de una pieza, así que se dobla como pasta y luego vuelve a dibujar MONONO.
   function moverFideo(dt) {
     const k = logo.k
-    const limite = 60 * k
+    const limite = 170 * k // puede alejarse bastante de su lugar
     for (const p of fideo) {
       const x = (logo.x + (p.rx + p.ox / k) * k - cx) / soupR
       const y = (logo.y + (p.ry + p.oy / k) * k - cy) / soupR
       const fx = read(u, x, y) * soupR
       const fy = read(v, x, y) * soupR
-      p.vx += ((fx - p.vx) * 2.2 - p.ox * 5.5) * dt
-      p.vy += ((fy - p.vy) * 2.2 - p.oy * 5.5) * dt
-      p.vx *= Math.exp(-dt * 1.2)
-      p.vy *= Math.exp(-dt * 1.2)
+      // la corriente lo arrastra con fuerza y el resorte que lo regresa es suave
+      p.vx += ((fx - p.vx) * 3.4 - p.ox * 1.3) * dt
+      p.vy += ((fy - p.vy) * 3.4 - p.oy * 1.3) * dt
+      p.vx *= Math.exp(-dt * 0.9)
+      p.vy *= Math.exp(-dt * 0.9)
       p.ox += p.vx * dt
       p.oy += p.vy * dt
       const lejos = Math.hypot(p.ox, p.oy)
@@ -627,8 +628,8 @@ export function iniciarSopa(canvas, opciones) {
     for (let vuelta = 0; vuelta < 2; vuelta++) {
       for (let i = 1; i < fideo.length - 1; i++) {
         const a = fideo[i - 1], b = fideo[i], c = fideo[i + 1]
-        b.ox += ((a.ox + c.ox) * 0.5 - b.ox) * 0.35
-        b.oy += ((a.oy + c.oy) * 0.5 - b.oy) * 0.35
+        b.ox += ((a.ox + c.ox) * 0.5 - b.ox) * 0.25
+        b.oy += ((a.oy + c.oy) * 0.5 - b.oy) * 0.25
       }
     }
   }
