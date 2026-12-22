@@ -617,7 +617,6 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
     const dt = Math.min((ahora - t0) / 1000, 0.05)
     t0 = ahora
     if (!quieto) actualizar(dt)
-    ;(window as unknown as { __cruce: unknown }).__cruce = { reloj, fase: faseEn(reloj).i, resta: faseEn(reloj).resta, cruzando: gente.filter(p => p.estado === 'cruzar').length, esperando: gente.filter(p => p.estado === 'esperar').length, cocheVel: coches.map(c => +c.vel.toFixed(1)) }
     destello *= Math.exp(-dt * 2.5)
     matAnuncio.emissiveIntensity = 1.25 + destello * 2.2 + (quieto ? 0 : Math.sin(ahora * 0.004) * 0.04)
     luzAnuncio.intensity = 60 + destello * 160
