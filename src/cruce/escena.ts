@@ -1,15 +1,17 @@
 // Modo Crosswalk: un cruce peatonal en vista isométrica, al atardecer.
 // Las multitudes esperan en las esquinas y cruzan cuando su semáforo se pone en verde;
 // cada cierto tiempo hay "cruce en X" (todos a la vez, también en diagonal, como en Shibuya).
-// El logo es un anuncio luminoso en el edificio del fondo, y los proyectos son edificios de esquina.
+// El logo está pintado en el asfalto, hecho de franjas de cebra (como arte urbano anamórfico:
+// estirado para que desde la cámara se lea derecho), y los proyectos son coches que circulan.
 import * as THREE from 'three'
 import { sinMovimiento } from '../estado'
 import { sonidos } from '../sonido'
+import { LETRAS_D, LETRAS_W, LETRAS_H } from '../letras'
 
 type Opciones = {
-  /** se llama cada cuadro con la posición en pantalla del techo de cada proyecto */
-  alMoverEdificios: (pos: { x: number; y: number }[]) => void
-  /** se tocó el edificio de un proyecto */
+  /** se llama cada cuadro con la posición en pantalla del coche de cada proyecto (y si se ve) */
+  alMoverEdificios: (pos: { x: number; y: number; visible: boolean }[]) => void
+  /** se tocó el coche de un proyecto */
   alTocarProyecto: (i: number) => void
 }
 
@@ -18,6 +20,7 @@ const CALLE = 7 // media anchura de cada calle
 const PASO = 9.5 // centro de cada paso de cebra
 const ACERA = 0.2 // altura de la banqueta
 const LOTE = 12.5 // donde empiezan los edificios
+const PARADA = PASO + 4.6 // el coche se detiene con la defensa antes del paso de cebra
 
 /* ---------- Ciclo de semáforos ---------- */
 // 'x' = se cruza la calle que corre a lo largo de x (se camina en z); 'z' = al revés; 'd' = en diagonal
@@ -208,15 +211,57 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
     b.rotation.x = -Math.PI / 2
     b.position.set(0, 0.03, s * PASO)
     agregar(b, false)
-    const d = new THREE.Mesh(new THREE.PlaneGeometry(CALLE * 2.6, 3), matCebra)
-    d.rotation.x = -Math.PI / 2; d.rotation.z = s * Math.PI / 4
-    d.position.set(0, 0.035, 0)
+    // la diagonal que se ve horizontal en pantalla, partida en dos para dejarle lugar al logo
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(CALLE * 0.85, 3), matCebra)
+    d.rotation.x = -Math.PI / 2; d.rotation.z = Math.PI / 4
+    d.position.set(s * 6.6 * Math.SQRT1_2, 0.035, -s * 6.6 * Math.SQRT1_2)
     agregar(d, false)
   }
 
+  /* ---- El logo pintado en el cruce, con franjas de cebra ---- */
+  const canvasLogo = document.createElement('canvas')
+  const ESC_LOGO = 3
+  canvasLogo.width = LETRAS_W * ESC_LOGO; canvasLogo.height = LETRAS_H * ESC_LOGO
+  {
+    const g = canvasLogo.getContext('2d')!
+    g.scale(ESC_LOGO, ESC_LOGO)
+    const forma = new Path2D(LETRAS_D)
+    g.save()
+    g.clip(forma)
+    g.fillStyle = 'rgba(240, 240, 235, 0.95)'
+    // franjas de cebra dentro de las letras (con un poco de desgaste)
+    for (let y = 0; y < LETRAS_H; y += 13) g.fillRect(0, y, LETRAS_W, 8)
+    g.globalCompositeOperation = 'destination-out'
+    for (let k = 0; k < 900; k++) {
+      g.fillStyle = `rgba(0,0,0,${Math.random() * 0.5})`
+      g.fillRect(Math.random() * LETRAS_W, Math.random() * LETRAS_H, Math.random() * 3, Math.random() * 2)
+    }
+    g.restore()
+  }
+  const texLogo = new THREE.CanvasTexture(canvasLogo)
+  texLogo.colorSpace = THREE.SRGBColorSpace
+  texLogo.anisotropy = 8
+  const matLogo = new THREE.MeshStandardMaterial({
+    map: texLogo, transparent: true, depthWrite: false, roughness: 0.6,
+    emissive: '#ffffff', emissiveMap: texLogo, emissiveIntensity: 0.12,
+    polygonOffset: true, polygonOffsetFactor: -2,
+  })
+  // a lo largo de la diagonal que se ve vertical; estirado para compensar lo inclinado de la vista
+  const ANCHO_LOGO = 6.4
+  const estiron = 1 / Math.sin(Math.atan2(62, Math.hypot(60, 60)))
+  const pisoLogo = new THREE.Mesh(new THREE.PlaneGeometry(ANCHO_LOGO, ANCHO_LOGO * LETRAS_H / LETRAS_W * estiron), matLogo)
+  pisoLogo.rotation.order = 'YXZ'
+  pisoLogo.rotation.set(-Math.PI / 2, Math.PI / 4, 0)
+  pisoLogo.position.set(0, 0.04, 0)
+  pisoLogo.receiveShadow = true
+  escena.add(pisoLogo)
+  // luz que lo hace brillar al tocarlo
+  const luzLogo = new THREE.PointLight('#c86bff', 0, 30, 1.4)
+  luzLogo.position.set(0, 5, 0)
+  escena.add(luzLogo)
+
   /* ---- Edificios ---- */
-  const tocables: { malla: THREE.Object3D; proyecto?: number; anuncio?: boolean }[] = []
-  const techos: THREE.Vector3[] = []
+  const tocables: { malla: THREE.Object3D; proyecto?: number; anuncio?: boolean }[] = [{ malla: pisoLogo, anuncio: true }]
   function edificio(x: number, z: number, w: number, d: number, h: number, color: string, tono = '#ffd98a', luz = 0.55) {
     const pisos = Math.max(2, Math.round(h / 3))
     const cols = Math.max(3, Math.round(w / 2.2))
@@ -229,74 +274,25 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
     return malla
   }
 
-  // Fondo (esquina -,-): la torre con el anuncio de MONONO
-  const torre = edificio(-21, -21, 15, 15, 34, '#3b3550', '#ffcf8a', 0.5)
-  // anuncio luminoso con el logo
-  const canvasAnuncio = document.createElement('canvas')
-  canvasAnuncio.width = 282 * 2; canvasAnuncio.height = 413 * 2
-  const texAnuncio = new THREE.CanvasTexture(canvasAnuncio)
-  texAnuncio.colorSpace = THREE.SRGBColorSpace
-  const logoImg = new Image()
-  logoImg.onload = () => {
-    const g = canvasAnuncio.getContext('2d')!
-    g.drawImage(logoImg, 0, 0, canvasAnuncio.width, canvasAnuncio.height)
-    texAnuncio.needsUpdate = true
-  }
-  logoImg.src = '/img/monono.svg'
-  const matAnuncio = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffffff', emissiveMap: texAnuncio, emissiveIntensity: 1.25, roughness: 0.4 })
-  const anuncio = new THREE.Mesh(new THREE.PlaneGeometry(9, 13.2), matAnuncio)
-  anuncio.position.set(-21, ACERA + 22, -13.4)
-  agregar(anuncio, false)
-  const marco = new THREE.Mesh(new THREE.BoxGeometry(9.8, 14, 0.6), new THREE.MeshStandardMaterial({ color: '#1a1822', roughness: 0.6 }))
-  marco.position.set(-21, ACERA + 22, -13.75)
-  agregar(marco)
-  // el anuncio ilumina un poco la calle
-  const luzAnuncio = new THREE.PointLight('#c86bff', 60, 40, 1.6)
-  luzAnuncio.position.set(-21, 20, -8)
-  escena.add(luzAnuncio)
-  tocables.push({ malla: anuncio, anuncio: true }, { malla: marco, anuncio: true })
-  tocables.push({ malla: torre, anuncio: true })
-
-  // Izquierda (esquina -,+): Bajón del Barrio
-  const bajon = edificio(-19.5, 19.5, 12, 12, 11, '#6b3a2e', '#ffc48a', 0.6)
-  const planta = new THREE.Mesh(new THREE.BoxGeometry(12.2, 3.6, 12.2), new THREE.MeshStandardMaterial({ color: '#d63a2f', roughness: 0.7 }))
+  // Edificios de esquina (atrás y a los lados del cruce)
+  edificio(-21, -21, 15, 15, 34, '#3b3550', '#ffcf8a', 0.5)
+  edificio(-19.5, 19.5, 12, 12, 11, '#6b3a2e', '#ffc48a', 0.6)
+  edificio(19.5, -19.5, 12, 12, 26, '#2c3150', '#ffd98a', 0.55)
+  // una tiendita con toldo en la planta baja del edificio de la izquierda
+  const planta = new THREE.Mesh(new THREE.BoxGeometry(12.2, 3.6, 12.2), new THREE.MeshStandardMaterial({ color: '#3b6e66', roughness: 0.7 }))
   planta.position.set(-19.5, ACERA + 1.8, 19.5)
   agregar(planta)
-  const vitrina = new THREE.MeshStandardMaterial({ color: '#2a1a12', emissive: '#ffb45e', emissiveIntensity: 0.8 })
+  const vitrina = new THREE.MeshStandardMaterial({ color: '#2a1a12', emissive: '#ffcf8e', emissiveIntensity: 0.8 })
   for (const [px, pz, ry] of [[-13.35, 19.5, Math.PI / 2], [-19.5, 13.35, 0]] as const) {
     const v = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.2), vitrina)
     v.position.set(px, ACERA + 1.4, pz)
     v.rotation.y = ry
     agregar(v, false)
-    const t = new THREE.Mesh(new THREE.PlaneGeometry(11, 1.6), new THREE.MeshStandardMaterial({
-      color: '#000', emissive: '#ffffff', emissiveIntensity: 1.1,
-      emissiveMap: letrero('BAJÓN DEL BARRIO', '#f4e4c1', '#c8231b', 1024, 150, 96),
-    }))
-    t.position.set(px + (ry ? 0.05 : 0), ACERA + 4.6, pz + (ry ? 0 : 0.05))
-    t.rotation.y = ry
-    agregar(t, false)
-    // toldo rojo y crema
-    const toldo = new THREE.Mesh(new THREE.BoxGeometry(ry ? 1.6 : 11, 0.25, ry ? 11 : 1.6), new THREE.MeshStandardMaterial({ color: '#f4e4c1' }))
+    const toldo = new THREE.Mesh(new THREE.BoxGeometry(ry ? 1.6 : 11, 0.25, ry ? 11 : 1.6), new THREE.MeshStandardMaterial({ color: '#e8dcc4' }))
     toldo.position.set(px + (ry ? 0.8 : 0), ACERA + 3.55, pz + (ry ? 0 : 0.8))
     toldo.rotation[ry ? 'z' : 'x'] = ry ? -0.25 : 0.25
     agregar(toldo)
   }
-  tocables.push({ malla: bajon, proyecto: 0 }, { malla: planta, proyecto: 0 })
-  techos.push(new THREE.Vector3(-19.5, ACERA + 11 + 1.5, 19.5))
-
-  // Derecha (esquina +,-): Key City, una torre azul con ventanas amarillas
-  const key = edificio(19.5, -19.5, 12, 12, 26, '#232a4d', '#ffd23f', 0.75)
-  const letreroKey = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.4), new THREE.MeshStandardMaterial({
-    color: '#000', emissive: '#ffffff', emissiveIntensity: 1.2,
-    emissiveMap: letrero('KEY CITY', '#151a35', '#ffd23f', 512, 120, 80),
-  }))
-  letreroKey.position.set(19.5, ACERA + 27.6, -13.3)
-  agregar(letreroKey, false)
-  const soporte = new THREE.Mesh(new THREE.BoxGeometry(10.4, 2.8, 0.4), new THREE.MeshStandardMaterial({ color: '#0d1024' }))
-  soporte.position.set(19.5, ACERA + 27.6, -13.6)
-  agregar(soporte)
-  tocables.push({ malla: key, proyecto: 1 }, { malla: letreroKey, proyecto: 1 })
-  techos.push(new THREE.Vector3(19.5, ACERA + 26 + 1.5, -19.5))
 
   // Frente (esquina +,+): una placita baja con árboles, para no tapar el cruce
   const pasto = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 14), new THREE.MeshStandardMaterial({ color: '#3f5b3a', roughness: 1 }))
@@ -346,14 +342,21 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
 
   /* ---- Peatones ---- */
   const N = quieto ? 90 : celular ? 90 : 170
-  const geoCuerpo = new THREE.CylinderGeometry(0.2, 0.3, 1.05, 7)
-  geoCuerpo.translate(0, 0.52, 0)
+  // torso, cabeza y dos piernas que se mueven al caminar
+  const geoCuerpo = new THREE.CylinderGeometry(0.19, 0.27, 0.68, 7)
+  geoCuerpo.translate(0, 0.84, 0)
+  const geoPierna = new THREE.BoxGeometry(0.13, 0.52, 0.15)
+  geoPierna.translate(0, -0.26, 0) // el pivote es la cadera
   const geoCabeza = new THREE.SphereGeometry(0.19, 8, 6)
   geoCabeza.translate(0, 1.27, 0)
   const cuerpos = new THREE.InstancedMesh(geoCuerpo, new THREE.MeshStandardMaterial({ roughness: 0.85 }), N)
   const cabezas = new THREE.InstancedMesh(geoCabeza, new THREE.MeshStandardMaterial({ roughness: 0.7 }), N)
-  cuerpos.castShadow = cabezas.castShadow = true
-  escena.add(cuerpos, cabezas)
+  const piernasMat = new THREE.MeshStandardMaterial({ roughness: 0.9 })
+  const piernaI = new THREE.InstancedMesh(geoPierna, piernasMat, N)
+  const piernaD = new THREE.InstancedMesh(geoPierna, piernasMat, N)
+  cuerpos.castShadow = cabezas.castShadow = piernaI.castShadow = piernaD.castShadow = true
+  escena.add(cuerpos, cabezas, piernaI, piernaD)
+  const PANTALON = ['#1f2233', '#2b2b2b', '#3b4a6b', '#4a3f35', '#222', '#5b5b66', '#2f3e46']
   const color = new THREE.Color()
   const gente: Peaton[] = []
   const esquinas: [number, number][] = [[-1, -1], [-1, 1], [1, -1], [1, 1]]
@@ -366,6 +369,8 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
     }
     gente.push(p)
     cuerpos.setColorAt(i, color.set(ROPA[Math.floor(Math.random() * ROPA.length)]))
+    const pant = PANTALON[Math.floor(Math.random() * PANTALON.length)]
+    piernaI.setColorAt(i, color.set(pant)); piernaD.setColorAt(i, color.set(pant))
     cabezas.setColorAt(i, color.set(Math.random() < 0.25 ? ROPA[Math.floor(Math.random() * 3)] : PIEL[Math.floor(Math.random() * PIEL.length)]))
   }
 
@@ -381,14 +386,98 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
   gente.forEach(p => { if (quieto || Math.random() < 0.7) { elegirCruce(p); p.x = p.meta[0]; p.z = p.meta[1]; p.estado = 'esperar' } })
 
   /* ---- Coches ---- */
-  type Coche = { eje: 'x' | 'z'; dir: 1 | -1; carril: number; pos: number; vel: number }
+  // proyecto: el coche es Bajón del Barrio (0) o Key City (1); da la vuelta más corta para verse seguido
+  type Coche = { eje: 'x' | 'z'; dir: 1 | -1; carril: number; pos: number; vel: number; proyecto?: number; largo: number }
   const coches: Coche[] = []
   const porCarril = celular ? 2 : 3
   for (const eje of ['x', 'z'] as const) for (const dir of [1, -1] as const) {
     // carril derecho según la dirección
     const carril = eje === 'x' ? dir * 3.2 : -dir * 3.2
-    for (let k = 0; k < porCarril; k++) coches.push({ eje, dir, carril, pos: -60 + k * 26 + azar(0, 8), vel: 0 })
+    for (let k = 0; k < porCarril; k++) coches.push({ eje, dir, carril, pos: -60 + k * 26 + azar(0, 8), vel: 0, largo: 75 })
   }
+  // los proyectos: el food truck de Bajón del Barrio y el coche de Key City
+  coches[0].proyecto = 0; coches[0].pos = -22; coches[0].largo = 42
+  const iKey = coches.findIndex(c => c.eje === 'z' && c.dir === -1)
+  coches[iKey].proyecto = 1; coches[iKey].pos = -30; coches[iKey].largo = 42
+
+  function grupoBajon() {
+    const g = new THREE.Group()
+    const rojo = new THREE.MeshStandardMaterial({ color: '#c8231b', roughness: 0.5 })
+    const crema = new THREE.MeshStandardMaterial({ color: '#f4e4c1', roughness: 0.6 })
+    const caja = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.3, 2.2), rojo)
+    caja.position.set(-0.5, 1.75, 0)
+    const cabina = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 2.1), crema)
+    cabina.position.set(2.3, 1.4, 0)
+    const vidrio = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 1.8), new THREE.MeshStandardMaterial({ color: '#1d2230', roughness: 0.2 }))
+    vidrio.position.set(3.0, 1.75, 0)
+    const franja = new THREE.Mesh(new THREE.BoxGeometry(4.25, 0.35, 2.25), crema)
+    franja.position.set(-0.5, 1.0, 0)
+    // ventanilla de servicio encendida y letrero en los costados
+    const letreroMat = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffffff', emissiveIntensity: 1, emissiveMap: letrero('BAJÓN DEL BARRIO', '#f4e4c1', '#c8231b', 1024, 170, 104) })
+    for (const lado of [-1, 1]) {
+      const t = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 0.6), letreroMat)
+      t.position.set(-0.5, 2.55, lado * 1.115)
+      t.rotation.y = lado > 0 ? 0 : Math.PI
+      const v = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.8), new THREE.MeshStandardMaterial({ color: '#2a1a12', emissive: '#ffb45e', emissiveIntensity: 0.9 }))
+      v.position.set(-0.6, 1.7, lado * 1.112)
+      v.rotation.y = lado > 0 ? 0 : Math.PI
+      g.add(t, v)
+    }
+    // una hamburguesa gigante en el techo
+    const pan = new THREE.MeshStandardMaterial({ color: '#d99a4e', roughness: 0.6 })
+    const arriba = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), pan)
+    arriba.position.set(-0.5, 3.45, 0)
+    const carne = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.25, 16), new THREE.MeshStandardMaterial({ color: '#4a2716' }))
+    carne.position.set(-0.5, 3.33, 0)
+    const queso = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 1.5), new THREE.MeshStandardMaterial({ color: '#f4c430' }))
+    queso.position.set(-0.5, 3.47, 0); queso.rotation.y = 0.4
+    const abajo = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.8, 0.3, 16), pan)
+    abajo.position.set(-0.5, 3.07, 0)
+    const ruedas = new THREE.MeshStandardMaterial({ color: '#111' })
+    for (const [rx, rz] of [[1.8, 1], [1.8, -1], [-1.8, 1], [-1.8, -1]]) {
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12), ruedas)
+      r.rotation.x = Math.PI / 2; r.position.set(rx, 0.42, rz * 1.05)
+      g.add(r)
+    }
+    g.add(caja, cabina, vidrio, franja, arriba, carne, queso, abajo)
+    g.traverse(o => { o.castShadow = true })
+    return g
+  }
+  function grupoKey() {
+    const g = new THREE.Group()
+    const azul = new THREE.MeshStandardMaterial({ color: '#232a4d', roughness: 0.35, metalness: 0.3 })
+    const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.1, 2.1), azul)
+    cuerpo.position.y = 0.8
+    const cabina = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.85, 1.9), new THREE.MeshStandardMaterial({ color: '#141832', roughness: 0.2, metalness: 0.5 }))
+    cabina.position.set(-0.2, 1.75, 0)
+    // franja de cuadritos amarillos, como ventanas encendidas de la ciudad
+    const franja = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.22, 2.15), new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffd23f', emissiveIntensity: 1.1 }))
+    franja.position.y = 0.95
+    // letrero de taxi en el techo: KEY CITY
+    const tex = letrero('KEY CITY', '#151a35', '#ffd23f', 512, 128, 86)
+    const cajaLetrero = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 0.5), [
+      new THREE.MeshStandardMaterial({ color: '#151a35' }), new THREE.MeshStandardMaterial({ color: '#151a35' }),
+      new THREE.MeshStandardMaterial({ color: '#151a35' }), new THREE.MeshStandardMaterial({ color: '#151a35' }),
+      new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.3 }),
+      new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.3 }),
+    ])
+    cajaLetrero.position.set(-0.2, 2.45, 0)
+    cajaLetrero.rotation.y = Math.PI / 2
+    const ruedas = new THREE.MeshStandardMaterial({ color: '#111' })
+    for (const [rx, rz] of [[1.4, 1], [1.4, -1], [-1.4, 1], [-1.4, -1]]) {
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 12), ruedas)
+      r.rotation.x = Math.PI / 2; r.position.set(rx, 0.38, rz * 1.0)
+      g.add(r)
+    }
+    g.add(cuerpo, cabina, franja, cajaLetrero)
+    g.traverse(o => { o.castShadow = true })
+    return g
+  }
+  const cochesProyecto = [grupoBajon(), grupoKey()]
+  cochesProyecto.forEach((g, i) => {
+    escena.add(g)
+    g.traverse(o => { if ((o as THREE.Mesh).isMesh) tocables.push({ malla: o, proyecto: i }) })
+  })
   const geoCoche = new THREE.BoxGeometry(4.2, 1.1, 2)
   geoCoche.translate(0, 0.75, 0)
   const geoCabina = new THREE.BoxGeometry(2.2, 0.8, 1.8)
@@ -406,9 +495,9 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
     renderer.setSize(w, h, false)
     // que quepa el cruce con sus edificios de esquina (en celular vertical, más de cerca)
     let ancho: number, alto: number
-    if (w < h) { ancho = 58; alto = ancho * h / w }
-    else { alto = 70; ancho = Math.max(alto * w / h, 70); alto = ancho * h / w }
-    const sube = w < h ? 12 : 9 // un poco más arriba: se ve el anuncio
+    if (w < h) { ancho = 34; alto = ancho * h / w }
+    else { alto = 40; ancho = Math.max(alto * w / h, 44); alto = ancho * h / w }
+    const sube = w < h ? 1 : 0.5
     camara.left = -ancho / 2; camara.right = ancho / 2
     camara.top = alto / 2 + sube; camara.bottom = -alto / 2 + sube
     camara.updateProjectionMatrix()
@@ -443,6 +532,7 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
 
   /* ---- Cada cuadro ---- */
   const tmp = new THREE.Object3D()
+  const mPierna = new THREE.Matrix4()
   const proy = new THREE.Vector3()
   let t0 = performance.now()
   let reloj = 8 // empieza a mitad de la primera fase
@@ -473,8 +563,17 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
 
     // Peatones
     // solo empiezan a cruzar si les da tiempo de llegar antes de que se acabe el verde
+    // y nadie arranca mientras quede dentro del cruce un coche que le estorbe (que termine de salir):
+    // el cruce 'x' choca con los coches que van en x, el 'z' con los de z, y el diagonal con todos
+    const dentro = { x: false, z: false }
+    for (const c of coches) {
+      const cx = c.eje === 'x' ? c.pos * c.dir : c.carril
+      const cz = c.eje === 'x' ? c.carril : c.pos * c.dir
+      if (Math.abs(cx) < PASO + 3 && Math.abs(cz) < PASO + 3) dentro[c.eje] = true
+    }
+    const estorba = (cr: Cruce) => cr === 'd' ? dentro.x || dentro.z : dentro[cr]
     const libre = (p: Peaton) => {
-      if (!f.peatones.includes(p.cruce)) return false
+      if (!f.peatones.includes(p.cruce) || estorba(p.cruce)) return false
       const tarda = Math.hypot(p.fin[0] - p.x, p.fin[1] - p.z) / (p.vel * 1.2)
       return resta > tarda + 0.5
     }
@@ -557,7 +656,6 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
     }
 
     // Coches
-    const PARADA = PASO + 4.6 // el coche se detiene con la defensa antes del paso de cebra
     for (const c of coches) {
       const verdeAuto = f.coches === c.eje && resta > 1.5
       // qué tan lejos está de la línea de alto (si todavía no la cruza)
@@ -583,7 +681,7 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
       // acelera con calma y frena rápido
       c.vel += (meta - c.vel) * (1 - Math.exp(-dt * (meta < c.vel ? 7 : 2.2)))
       c.pos += c.vel * dt
-      if (c.pos > 75) c.pos -= 150
+      if (c.pos > c.largo) c.pos -= c.largo * 2
     }
   }
 
@@ -599,13 +697,27 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
       tmp.updateMatrix()
       cuerpos.setMatrixAt(i, tmp.matrix)
       cabezas.setMatrixAt(i, tmp.matrix)
+      // piernas: cuelgan de la cadera y se balancean al caminar
+      const paso = quieto ? 0 : Math.sin(p.fase) * 0.55 * anda
+      for (const [malla, lado] of [[piernaI, -1], [piernaD, 1]] as const) {
+        mPierna.makeRotationX(paso * lado)
+        mPierna.setPosition(lado * 0.1, 0.52, 0)
+        mPierna.premultiply(tmp.matrix)
+        malla.setMatrixAt(i, mPierna)
+      }
     })
     cuerpos.instanceMatrix.needsUpdate = cabezas.instanceMatrix.needsUpdate = true
+    piernaI.instanceMatrix.needsUpdate = piernaD.instanceMatrix.needsUpdate = true
     coches.forEach((c, i) => {
       if (c.eje === 'x') { tmp.position.set(c.pos * c.dir, 0, c.carril); tmp.rotation.set(0, c.dir > 0 ? 0 : Math.PI, 0) }
       else { tmp.position.set(c.carril, 0, c.pos * c.dir); tmp.rotation.set(0, c.dir > 0 ? -Math.PI / 2 : Math.PI / 2, 0) }
-      tmp.scale.setScalar(1)
+      tmp.scale.setScalar(c.proyecto === undefined ? 1 : 0)
       tmp.updateMatrix()
+      if (c.proyecto !== undefined) {
+        const g = cochesProyecto[c.proyecto]
+        g.position.copy(tmp.position)
+        g.rotation.copy(tmp.rotation)
+      }
       autos.setMatrixAt(i, tmp.matrix)
       cabinas.setMatrixAt(i, tmp.matrix)
     })
@@ -618,14 +730,15 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
     t0 = ahora
     if (!quieto) actualizar(dt)
     destello *= Math.exp(-dt * 2.5)
-    matAnuncio.emissiveIntensity = 1.25 + destello * 2.2 + (quieto ? 0 : Math.sin(ahora * 0.004) * 0.04)
-    luzAnuncio.intensity = 60 + destello * 160
+    matLogo.emissiveIntensity = 0.12 + destello * 2.4
+    luzLogo.intensity = destello * 220
     dibujarInstancias(ahora / 1000)
     renderer.render(escena, camara)
-    // dónde quedan los techos de los proyectos en la pantalla
-    op.alMoverEdificios(techos.map(v => {
-      proy.copy(v).project(camara)
-      return { x: (proy.x + 1) / 2 * innerWidth, y: (1 - proy.y) / 2 * innerHeight }
+    // dónde quedan en la pantalla los coches de los proyectos (para poner su ícono encima)
+    op.alMoverEdificios(cochesProyecto.map((g, i) => {
+      proy.set(g.position.x, i === 0 ? 4.6 : 3.2, g.position.z).project(camara)
+      const x = (proy.x + 1) / 2 * innerWidth, y = (1 - proy.y) / 2 * innerHeight
+      return { x, y, visible: x > -20 && x < innerWidth + 20 && y > 40 && y < innerHeight + 20 }
     }))
     if (!quieto) raf = requestAnimationFrame(cuadro)
   }

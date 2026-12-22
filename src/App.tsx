@@ -112,6 +112,7 @@ function Orbita({ ranura, activo, setActivo }: {
           if (!el) return
           const a = angulo + (i * Math.PI * 2) / PROYECTOS.length
           const esActivo = activoRef.current === i
+          el.style.pointerEvents = '' // (crosswalk lo apaga cuando el coche no se ve)
           if (estado.modo === 'noodle') {
             // Flotan en el caldo: la misma corriente que mueve las letras los lleva y los hace girar
             const R = radioCuenco(W, H)
@@ -157,12 +158,12 @@ function Orbita({ ranura, activo, setActivo }: {
             el.style.zIndex = String(esActivo ? 30 : 20)
             barcos.push({ x, y: y - el.offsetHeight * 0.12 })
           } else if (estado.modo === 'crosswalk') {
-            // Letreros sobre el techo del edificio de cada proyecto
+            // El ícono va encima del coche de cada proyecto, mientras se ve en pantalla
             const pos = estado.edificios?.[i]
-            const x = pos ? Math.max(56, Math.min(W - 56, pos.x)) : W / 2, y = pos ? Math.max(130, pos.y) : H / 2
-            const flota = quieto ? 0 : Math.sin(t * 1.2 + i * 2) * 3
-            el.style.transform = `translate(${x.toFixed(1)}px, ${(y + flota).toFixed(1)}px) translate(-50%, -100%) scale(${esActivo ? 0.95 : 0.82})`
-            el.style.opacity = pos ? '1' : '0'
+            const x = pos ? pos.x : W / 2, y = pos ? pos.y : H / 2
+            el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%) scale(${esActivo ? 0.8 : 0.66})`
+            el.style.opacity = pos?.visible || esActivo ? '1' : '0'
+            el.style.pointerEvents = pos?.visible ? 'auto' : 'none'
             el.style.filter = 'none'
             el.style.zIndex = String(esActivo ? 30 : 20)
           } else if (estado.modo === 'rainy') {
