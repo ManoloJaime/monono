@@ -351,7 +351,7 @@ function Composicion() {
     const metaBloom = estado.bloom ? 1 : 0
     u.uBloom.value = quieto ? metaBloom : u.uBloom.value + (metaBloom - u.uBloom.value) * Math.min(dt * 4, 1)
     if (Math.abs(u.uBloom.value - metaBloom) < 0.003) u.uBloom.value = metaBloom
-    if (u.uPesos.value.z > 0.001 && u.uBloom.value > 0.001) {
+    if ((u.uPesos.value.z > 0.001 && u.uBloom.value > 0.001) || u.uDestello.value > 0.001) {
       bloom.render(gl, objetivo, objetivo, dt, false)
       u.uBrillo.value = bloom.renderTargetsHorizontal[0].texture
     }
