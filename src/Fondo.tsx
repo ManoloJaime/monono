@@ -176,6 +176,9 @@ function Logo({ modo }: { modo: Modo }) {
     g.rotation.z = esNeon && !quieto ? Math.sin(t * 0.55) * 0.012 + Math.sin(t * 1.7) * 0.004 : 0
     if (letrero.current) letrero.current.visible = esNeon
     if (esNeon) {
+      // al entrar al modo, el letrero arranca apagado y se va encendiendo
+      if (estado.arranque < 0) estado.arranque = performance.now() / 1000
+      const desdeArranque = performance.now() / 1000 - estado.arranque
       // parpadeo: un tubo "fallando" a menudo, los demás muy de vez en cuando
       let suma = 0
       neones.forEach((m, i) => {
@@ -190,6 +193,8 @@ function Logo({ modo }: { modo: Modo }) {
         const desde = performance.now() / 1000 - estado.parpadeo - (i === 3 ? 0.07 : 0)
         const nivel = parpadeoNeon(desde, quieto)
         if (nivel >= 0) on = nivel
+        const nivelArranque = arranqueNeon(desdeArranque - i * 0.05 - (i === 3 ? 0.25 : 0), quieto)
+        if (nivelArranque >= 0) on = nivelArranque
         m.emissiveIntensity = 2.4 * on
         // apagado, el tubo es vidrio grisáceo; prendido, casi blanco rosado
         m.color.lerpColors(TUBO_APAGADO, TUBO_PRENDIDO, Math.min(on * 1.4, 1))
@@ -363,6 +368,20 @@ const PARPADEO: [number, number][] = [
   [0.66, 1], [0.70, 0.1], [0.74, 0.9], [0.86, 0.06], [0.92, 0.55], [1.02, 1],
   [1.06, 0.3], [1.25, 1],
 ]
+/* Encendido al entrar al modo: apagado un momento, chispazos cada vez más largos y luz completa */
+const ARRANQUE: [number, number][] = [
+  [0.45, 0], [0.5, 0.8], [0.58, 0], [0.62, 0.35], [0.9, 0], [0.96, 1], [1.02, 0.1], [1.1, 0.9],
+  [1.18, 0], [1.42, 0.02], [1.5, 0.7], [1.56, 0.25], [1.75, 1], [1.8, 0.45], [2.0, 1],
+]
+/** Brillo del neón en el segundo t del encendido, o -1 si ya terminó */
+function arranqueNeon(t: number, quieto: boolean) {
+  if (t < 0) return 0
+  if (t > ARRANQUE[ARRANQUE.length - 1][0]) return -1
+  if (quieto) return t < 0.6 ? 0 : -1 // sin movimiento: solo se prende, sin chispazos
+  for (const [fin, nivel] of ARRANQUE) if (t < fin) return nivel
+  return -1
+}
+
 /** Brillo del neón en el segundo t del parpadeo, o -1 si ya terminó */
 function parpadeoNeon(t: number, quieto: boolean) {
   if (t < 0 || t > PARPADEO[PARPADEO.length - 1][0]) return -1

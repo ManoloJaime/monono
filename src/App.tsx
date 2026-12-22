@@ -346,8 +346,14 @@ export default function App() {
   const cambiarModo = (m: Modo) => {
     if (m === modo) return
     setModo(m)
-    estado.separar++ // las letras se separan y vuelven ya con la nueva forma
-    if (m === 'neon') sonidos.zumbido(); else sonidos.separar()
+    if (m === 'neon') {
+      // el letrero no se separa: empieza apagado, chisporrotea y se enciende
+      estado.arranque = -1
+      sonidos.zumbido()
+    } else {
+      estado.separar++ // las letras se separan y vuelven ya con la nueva forma
+      sonidos.separar()
+    }
   }
 
   // Tocar o enfocar fuera de los proyectos cierra la descripción
