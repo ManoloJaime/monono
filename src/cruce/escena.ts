@@ -23,12 +23,12 @@ const LOTE = 12.5 // donde empiezan los edificios
 // 'x' = se cruza la calle que corre a lo largo de x (se camina en z); 'z' = al revés; 'd' = en diagonal
 type Cruce = 'x' | 'z' | 'd'
 const FASES = [
-  { dura: 10, coches: 'x', peatones: ['z'] as Cruce[] }, // pasan coches en x, se cruza la calle z
-  { dura: 3, coches: '', peatones: [] as Cruce[] },
-  { dura: 10, coches: 'z', peatones: ['x'] as Cruce[] },
-  { dura: 3, coches: '', peatones: [] as Cruce[] },
-  { dura: 12, coches: '', peatones: ['x', 'z', 'd'] as Cruce[] }, // todos a la vez
-  { dura: 3, coches: '', peatones: [] as Cruce[] },
+  { dura: 13, coches: 'x', peatones: ['z'] as Cruce[] }, // pasan coches en x, se cruza la calle z
+  { dura: 4, coches: '', peatones: [] as Cruce[] },
+  { dura: 13, coches: 'z', peatones: ['x'] as Cruce[] },
+  { dura: 4, coches: '', peatones: [] as Cruce[] },
+  { dura: 18, coches: '', peatones: ['x', 'z', 'd'] as Cruce[] }, // todos a la vez
+  { dura: 4, coches: '', peatones: [] as Cruce[] },
 ]
 const CICLO = FASES.reduce((s, f) => s + f.dura, 0)
 
@@ -469,7 +469,12 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
     }
 
     // Peatones
-    const libre = (c: Cruce) => f.peatones.includes(c) && resta > 3.5
+    // solo empiezan a cruzar si les da tiempo de llegar antes de que se acabe el verde
+    const libre = (p: Peaton) => {
+      if (!f.peatones.includes(p.cruce)) return false
+      const tarda = Math.hypot(p.fin[0] - p.x, p.fin[1] - p.z) / (p.vel * 1.2)
+      return resta > tarda + 0.5
+    }
     for (const p of gente) {
       let objetivo: [number, number] | null = null
       let prisa = 1
@@ -479,7 +484,7 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
       } else if (p.estado === 'ir') {
         objetivo = p.meta
       } else if (p.estado === 'esperar') {
-        if (libre(p.cruce)) { p.estado = 'cruzar'; p.pausa = azar(0, 0.8) }
+        if (libre(p)) { p.estado = 'cruzar'; p.pausa = azar(0, 0.6) }
       } else if (p.estado === 'cruzar') {
         if (p.pausa > 0) p.pausa -= dt
         else objetivo = p.fin
@@ -548,13 +553,24 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
       const antesDeAlto = -PARADA - c.pos * 1
       let meta = 11
       if (!verdeAuto && c.pos < -PARADA + 0.1 && c.pos > -PARADA - 25) meta = Math.max(0, Math.min(11, antesDeAlto * 1.2))
+      // si hay alguien caminando enfrente (en su carril), frena y espera
+      const cx = c.eje === 'x' ? c.pos * c.dir : c.carril
+      const cz = c.eje === 'x' ? c.carril : c.pos * c.dir
+      for (const p of gente) {
+        const enCalle = Math.abs(p.x) < CALLE + 0.3 || Math.abs(p.z) < CALLE + 0.3
+        if (!enCalle) continue
+        const adelante = c.eje === 'x' ? (p.x - cx) * c.dir : (p.z - cz) * c.dir
+        const lado = c.eje === 'x' ? Math.abs(p.z - cz) : Math.abs(p.x - cx)
+        if (adelante > -1 && adelante < 9 && lado < 2.2) meta = Math.min(meta, Math.max(0, (adelante - 3.4) * 1.5))
+      }
       // el de adelante en su carril
       for (const o of coches) {
         if (o === c || o.eje !== c.eje || o.dir !== c.dir) continue
         const gap = o.pos - c.pos
         if (gap > 0 && gap < 14) meta = Math.min(meta, Math.max(0, (gap - 6.5) * 1.4))
       }
-      c.vel += (meta - c.vel) * (1 - Math.exp(-dt * 2.2))
+      // acelera con calma y frena rápido
+      c.vel += (meta - c.vel) * (1 - Math.exp(-dt * (meta < c.vel ? 7 : 2.2)))
       c.pos += c.vel * dt
       if (c.pos > 75) c.pos -= 150
     }
