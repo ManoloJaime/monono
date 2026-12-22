@@ -587,6 +587,10 @@ export function iniciarSopa(canvas, opciones) {
   }
   const ultimo = camino[camino.length - 1]
   fideo.push({ rx: ultimo[0], ry: ultimo[1], ox: 0, oy: 0, vx: 0, vy: 0 })
+  // Largo de cada tramo del fideo en reposo (unidades del SVG): no cambia nunca
+  const largos = fideo.slice(0, -1).map(function (p, i) {
+    return Math.hypot(fideo[i + 1].rx - p.rx, fideo[i + 1].ry - p.ry)
+  })
   // El puente (de la O de arriba a la O de en medio) pasa por DEBAJO de las orillas de las O:
   // se dibuja primero y el resto del fideo encima.
   const p0 = fideo.findIndex(function (p) { return p.puente })
@@ -627,12 +631,20 @@ export function iniciarSopa(canvas, opciones) {
         p.oy *= limite / lejos
       }
     }
-    // los vecinos se jalan entre sí: la deformación se reparte a lo largo del fideo
-    for (let vuelta = 0; vuelta < 2; vuelta++) {
-      for (let i = 1; i < fideo.length - 1; i++) {
-        const a = fideo[i - 1], b = fideo[i], c = fideo[i + 1]
-        b.ox += ((a.ox + c.ox) * 0.5 - b.ox) * 0.25
-        b.oy += ((a.oy + c.oy) * 0.5 - b.oy) * 0.25
+    // El fideo no se estira: cada tramo conserva su largo (solo se dobla). Se corrigen las
+    // distancias entre puntos vecinos varias veces, de ida y de vuelta.
+    for (let vuelta = 0; vuelta < 8; vuelta++) {
+      const ida = vuelta % 2 === 0
+      for (let n = 0; n < fideo.length - 1; n++) {
+        const i = ida ? n : fideo.length - 2 - n
+        const a = fideo[i], b = fideo[i + 1]
+        const ax = a.rx * k + a.ox, ay = a.ry * k + a.oy
+        const bx = b.rx * k + b.ox, by = b.ry * k + b.oy
+        const dx = bx - ax, dy = by - ay
+        const d = Math.hypot(dx, dy) || 0.0001
+        const corr = (d - largos[i] * k) / d * 0.5
+        a.ox += dx * corr; a.oy += dy * corr
+        b.ox -= dx * corr; b.oy -= dy * corr
       }
     }
   }
