@@ -497,7 +497,13 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
       if (objetivo) {
         const dx = objetivo[0] - p.x, dz = objetivo[1] - p.z
         const d = Math.hypot(dx, dz)
-        if (d < 0.35) {
+        // al cruzar, ya llegó en cuanto pisa la banqueta de enfrente (aunque haya gente esperando ahí)
+        const [ex, ez] = p.esquina
+        const pisaEnfrente = p.estado === 'cruzar' && (
+          p.cruce === 'x' ? p.z * -ez > CALLE + 0.4 :
+          p.cruce === 'z' ? p.x * -ex > CALLE + 0.4 :
+          p.x * -ex > CALLE + 0.4 && p.z * -ez > CALLE + 0.4)
+        if (d < 0.35 || pisaEnfrente) {
           // llegó
           if (p.estado === 'ir') { p.estado = 'esperar' }
           else if (p.estado === 'cruzar') {
