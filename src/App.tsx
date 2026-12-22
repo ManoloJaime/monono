@@ -7,6 +7,7 @@ import { sonidos, sonidoActivo, cambiarSonido, alCambiarSonido, lluviaDeFondo } 
 const Fondo = lazy(() => import('./Fondo'))
 const Rainy = lazy(() => import('./Rainy'))
 const SopaLetras = lazy(() => import('./SopaLetras'))
+const Mosquitos = lazy(() => import('./Mosquitos'))
 
 /* ---------- Puntero y giroscopio ---------- */
 function usePuntero() {
@@ -401,6 +402,11 @@ export default function App() {
       {conWebGL && (
         <Suspense fallback={null}>
           <Fondo alListo={() => setEscenaLista(true)} modo={modo} />
+        </Suspense>
+      )}
+      {modo === 'neon' && verLogo && (
+        <Suspense fallback={null}>
+          <Mosquitos ranura={ranura} />
         </Suspense>
       )}
       {modo === 'noodle' && verLogo && (
