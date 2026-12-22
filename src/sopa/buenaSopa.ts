@@ -606,14 +606,17 @@ export function iniciarSopa(canvas, opciones) {
   function moverFideo(dt) {
     const k = logo.k
     const limite = 170 * k // puede alejarse bastante de su lugar
+    // mientras la sopa se mueve el resorte casi no jala; cuando se calma, regresa a MONONO
+    const calma = Math.max(0, 1 - flow * 5)
+    const resorte = 1 + 4 * calma * calma
     for (const p of fideo) {
       const x = (logo.x + (p.rx + p.ox / k) * k - cx) / soupR
       const y = (logo.y + (p.ry + p.oy / k) * k - cy) / soupR
       const fx = read(u, x, y) * soupR
       const fy = read(v, x, y) * soupR
       // la corriente lo arrastra con fuerza y el resorte que lo regresa es suave
-      p.vx += ((fx - p.vx) * 3.4 - p.ox * 1.3) * dt
-      p.vy += ((fy - p.vy) * 3.4 - p.oy * 1.3) * dt
+      p.vx += ((fx - p.vx) * 3.4 - p.ox * resorte) * dt
+      p.vy += ((fy - p.vy) * 3.4 - p.oy * resorte) * dt
       p.vx *= Math.exp(-dt * 0.9)
       p.vy *= Math.exp(-dt * 0.9)
       p.ox += p.vx * dt
