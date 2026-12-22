@@ -348,7 +348,8 @@ void main() {
     c += mix(propio, bloom, uBloom) * uPesos.z;
   }
   // etéreo: destello del logo con el bloom de three.js (desenfoque suave, sin cuadros)
-  if (uDestello > 0.001) c += texture2D(uBrillo, uvE).rgb * 1.1 * uDestello * uPesos.x;
+  // (comprimido para que nunca queme el logo en blanco, aunque la tarjeta de video dé valores altos)
+  if (uDestello > 0.001) c += (1.0 - exp(-texture2D(uBrillo, uvE).rgb * 0.8)) * 0.75 * uDestello * uPesos.x;
 
   vec2 v = vUv - 0.5;
   c *= 1.0 - dot(v, v) * 0.55;
