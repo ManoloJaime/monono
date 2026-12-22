@@ -104,22 +104,25 @@ const PIEL = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac', '#a0673e']
 
 function azar(a: number, b: number) { return a + Math.random() * (b - a) }
 
-/** Lugar de espera (y destino) de cada tipo de cruce desde una esquina */
+/** Lugar de espera (y destino) de cada tipo de cruce desde una esquina.
+ *  Cada quien va por su derecha, así las multitudes que se cruzan de frente no se atoran. */
 function puntosCruce(e: [number, number], c: Cruce): { espera: [number, number]; fin: [number, number]; llega: [number, number] } {
   const [sx, sz] = e
-  if (c === 'x') return {
-    espera: [sx * PASO + azar(-1.7, 1.7), sz * (CALLE + azar(0.6, 2.6))],
-    fin: [sx * PASO + azar(-1.6, 1.6), -sz * (CALLE + azar(0.8, 2.2))],
+  const der = azar(0.25, 1.8)
+  if (c === 'x') return { // camina en z, de sz a -sz
+    espera: [sx * PASO + sz * der, sz * (CALLE + azar(0.6, 2.6))],
+    fin: [sx * PASO + sz * der, -sz * (CALLE + azar(0.8, 2.2))],
     llega: [sx, -sz],
   }
-  if (c === 'z') return {
-    espera: [sx * (CALLE + azar(0.6, 2.6)), sz * PASO + azar(-1.7, 1.7)],
-    fin: [-sx * (CALLE + azar(0.8, 2.2)), sz * PASO + azar(-1.6, 1.6)],
+  if (c === 'z') return { // camina en x, de sx a -sx
+    espera: [sx * (CALLE + azar(0.6, 2.6)), sz * PASO - sx * der],
+    fin: [-sx * (CALLE + azar(0.8, 2.2)), sz * PASO - sx * der],
     llega: [-sx, sz],
   }
+  const d = der * 0.8 // en diagonal: a la derecha de la dirección (-sx, -sz) es (sz, -sx)
   return {
-    espera: [sx * (CALLE + azar(0.8, 2.2)), sz * (CALLE + azar(0.8, 2.2))],
-    fin: [-sx * (CALLE + azar(0.8, 2)), -sz * (CALLE + azar(0.8, 2))],
+    espera: [sx * (CALLE + azar(0.8, 2.2)) + sz * d, sz * (CALLE + azar(0.8, 2.2)) - sx * d],
+    fin: [-sx * (CALLE + azar(0.8, 2)) + sz * d, -sz * (CALLE + azar(0.8, 2)) - sx * d],
     llega: [-sx, -sz],
   }
 }
@@ -522,7 +525,9 @@ export function iniciarCruce(canvas: HTMLCanvasElement, op: Opciones) {
         if (Math.abs(dx) > 0.8 || Math.abs(dz) > 0.8) continue
         const d = Math.hypot(dx, dz) || 0.01
         if (d < 0.8) {
-          const s = (0.8 - d) / d * 0.5
+          // entre gente que va para el mismo lado se empujan menos (caminan en bola)
+          const mismo = A.vx * B.vx + A.vz * B.vz > 0.5 ? 0.5 : 1
+          const s = (0.8 - d) / d * 0.5 * mismo
           A.x -= dx * s; A.z -= dz * s; B.x += dx * s; B.z += dz * s
         }
       }
