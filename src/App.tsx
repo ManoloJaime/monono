@@ -351,6 +351,7 @@ export default function App() {
       estado.arranque = -1
       sonidos.zumbido()
     } else {
+      if (m === 'etereo') estado.destello = -1 // brilla al llegar
       estado.separar++ // las letras se separan y vuelven ya con la nueva forma
       sonidos.separar()
     }
@@ -388,6 +389,7 @@ export default function App() {
       sonidos.zumbido()
       return
     }
+    if (estado.modo === 'etereo') estado.destello = performance.now() / 1000
     estado.separar++
     sonidos.separar()
   }

@@ -293,6 +293,7 @@ function Composicion() {
         uBrillo: { value: null },
         uBloom: { value: 0 },
         uEncendido: { value: 1 },
+        uDestello: { value: 0 },
         uBarcos: { value: Array.from({ length: MAX_BARCOS }, () => new THREE.Vector2()) },
         uNBarcos: { value: 0 },
       },
@@ -336,6 +337,10 @@ function Composicion() {
     }
 
     u.uEncendido.value = estado.encendido
+    // Etéreo: el logo se ilumina un momento al tocarlo y al entrar al modo
+    if (estado.modo === 'etereo' && estado.destello < 0) estado.destello = performance.now() / 1000
+    const td = performance.now() / 1000 - estado.destello
+    u.uDestello.value = estado.modo === 'etereo' && td >= 0 ? Math.min(td / 0.15, 1) * Math.exp(-Math.max(td - 0.15, 0) * 1.6) : 0
     // en noodle la sopa tapa todo con su propio lienzo: no hace falta dibujar aquí
     if (pesos.y > 0.999) return
     gl.setRenderTarget(objetivo)

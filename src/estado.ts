@@ -26,6 +26,8 @@ export const estado = {
   parpadeo: -10,
   /** Neón: cuándo empezó a encenderse el letrero al entrar al modo (-1 = en cuanto se dibuje) */
   arranque: -1,
+  /** Etéreo: cuándo brilló el logo (al tocarlo o al entrar al modo; -1 = en cuanto se dibuje) */
+  destello: -1,
   /** Neón: qué tan encendido está el letrero ahora (0 a 1), para la luz que echa en la pared */
   encendido: 1,
   /** Noodle: la corriente de la sopa (la pone sopa/buenaSopa.ts mientras se ve noodle) */

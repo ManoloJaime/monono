@@ -28,6 +28,7 @@ uniform float uCuenco;   // radio del plato (noodle)
 uniform vec3 uPesos;     // cuánto se ve cada modo: etéreo, noodle, neón (en rainy, los tres en 0)
 uniform sampler2D uBrillo; // neón con bloom: el puro resplandor (UnrealBloomPass)
 uniform float uBloom;      // 0 = resplandor propio, 1 = bloom de three.js
+uniform float uDestello;   // etéreo: brillo del logo al tocarlo o al entrar (0 a 1)
 uniform float uEncendido;  // neón: qué tan prendido está el letrero (la luz rosa en la pared lo sigue)
 uniform vec2 uBarcos[${MAX_BARCOS}];
 uniform int uNBarcos;
@@ -314,6 +315,29 @@ vec3 resplandor(vec2 uv) {
   return acc * 1.0;
 }
 
+// Como resplandor(), pero suavizado: en los niveles más borrosos toma varias muestras
+// alrededor, para que no se noten los cuadros del mipmap (en neón los tapa la placa).
+vec3 tomaSuave(vec2 uv, float nivel, float umbral) {
+  vec2 paso = exp2(nivel) / uVista;
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 6; i++) {
+    float a = float(i) * 1.0472 + nivel;
+    vec4 e = texture2D(uEscena, uv + vec2(cos(a), sin(a)) * paso * 0.8, nivel);
+    acc += max(e.rgb - umbral * e.a, 0.0);
+  }
+  vec4 e = texture2D(uEscena, uv, nivel);
+  acc += max(e.rgb - umbral * e.a, 0.0) * 2.0;
+  return acc / 8.0;
+}
+vec3 resplandorSuave(vec2 uv) {
+  vec3 acc = vec3(0.0);
+  vec4 e = texture2D(uEscena, uv, 1.5); acc += max(e.rgb - 0.10 * e.a, 0.0) * 0.5;
+  acc += tomaSuave(uv, 3.0, 0.08) * 0.9;
+  acc += tomaSuave(uv, 4.5, 0.06) * 1.3;
+  acc += tomaSuave(uv, 6.0, 0.05) * 0.7;
+  return acc;
+}
+
 void main() {
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uVista;
   vec3 c = vec3(0.0);
@@ -346,6 +370,8 @@ void main() {
     vec3 bloom = uBloom > 0.001 ? texture2D(uBrillo, uvE).rgb * 1.25 : vec3(0.0);
     c += mix(propio, bloom, uBloom) * uPesos.z;
   }
+  // el mismo resplandor, en etéreo, como destello
+  if (uDestello > 0.001) c += pow(resplandorSuave(uvE), vec3(1.0 / 2.2)) * 1.4 * uDestello * uPesos.x;
 
   vec2 v = vUv - 0.5;
   c *= 1.0 - dot(v, v) * 0.55;
