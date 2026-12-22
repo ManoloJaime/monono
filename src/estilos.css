@@ -138,6 +138,9 @@ footer a:hover { color: var(--perla) }
 .selector-modo button.elegido { background: rgba(250, 241, 255, .9); color: var(--noche); font-weight: 800; box-shadow: var(--halo) }
 
 /* ---------- Modo noodle: un plato de sopa ---------- */
+.cruce { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; display: block; animation: aparecer .8s ease both }
+.modo-crosswalk .ranura { visibility: hidden; pointer-events: none }
+html.cruce-mano, html.cruce-mano body { cursor: pointer }
 .mosquitos { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; animation: aparecer 1.5s ease both }
 .sopa-letras {
   position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none;
@@ -238,7 +241,10 @@ footer a:hover { color: var(--perla) }
   .modo-noodle .leyenda { bottom: max(36px, env(safe-area-inset-bottom)) }
   .modo-neon .ranura { margin-top: -14vh }
   .modo-rainy .ranura { margin-top: -16vh }
-  .selector-modo button { padding: 6px 8px; font-size: .78rem }
+  .selector-modo button { padding: 6px 6px; font-size: .72rem }
+  /* con cinco modos no cabe todo: el botón de sonido queda solo con su icono */
+  .boton-sonido { padding: 8px 10px }
+  .boton-sonido span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }

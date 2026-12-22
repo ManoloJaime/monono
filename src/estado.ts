@@ -1,7 +1,7 @@
 // Estado compartido entre el DOM (React) y la escena WebGL, sin re-renders:
 // la escena lo lee en cada cuadro.
 
-export type Modo = 'etereo' | 'noodle' | 'neon' | 'rainy'
+export type Modo = 'etereo' | 'noodle' | 'neon' | 'rainy' | 'crosswalk'
 
 export const estado = {
   /** Puntero en px CSS de la ventana */
@@ -28,6 +28,8 @@ export const estado = {
   arranque: -1,
   /** Etéreo: cuándo brilló el logo (al tocarlo o al entrar al modo; -1 = en cuanto se dibuje) */
   destello: -1,
+  /** Crosswalk: dónde quedan en pantalla los techos de los edificios de cada proyecto */
+  edificios: null as null | { x: number; y: number }[],
   /** Neón: qué tan encendido está el letrero ahora (0 a 1), para la luz que echa en la pared */
   encendido: 1,
   /** Noodle: la corriente de la sopa (la pone sopa/buenaSopa.ts mientras se ve noodle) */

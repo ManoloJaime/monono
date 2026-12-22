@@ -8,6 +8,7 @@ const Fondo = lazy(() => import('./Fondo'))
 const Rainy = lazy(() => import('./Rainy'))
 const SopaLetras = lazy(() => import('./SopaLetras'))
 const Mosquitos = lazy(() => import('./Mosquitos'))
+const Crosswalk = lazy(() => import('./Crosswalk'))
 
 /* ---------- Puntero y giroscopio ---------- */
 function usePuntero() {
@@ -155,6 +156,15 @@ function Orbita({ ranura, activo, setActivo }: {
             el.style.filter = 'none'
             el.style.zIndex = String(esActivo ? 30 : 20)
             barcos.push({ x, y: y - el.offsetHeight * 0.12 })
+          } else if (estado.modo === 'crosswalk') {
+            // Letreros sobre el techo del edificio de cada proyecto
+            const pos = estado.edificios?.[i]
+            const x = pos ? Math.max(56, Math.min(W - 56, pos.x)) : W / 2, y = pos ? Math.max(130, pos.y) : H / 2
+            const flota = quieto ? 0 : Math.sin(t * 1.2 + i * 2) * 3
+            el.style.transform = `translate(${x.toFixed(1)}px, ${(y + flota).toFixed(1)}px) translate(-50%, -100%) scale(${esActivo ? 0.95 : 0.82})`
+            el.style.opacity = pos ? '1' : '0'
+            el.style.filter = 'none'
+            el.style.zIndex = String(esActivo ? 30 : 20)
           } else if (estado.modo === 'rainy') {
             // Pegados al vidrio a los lados del logo, cada uno en un círculo sin vaho
             const lado = i % 2 === 0 ? 1 : -1
@@ -259,7 +269,7 @@ function modoGuardado(): Modo {
   try {
     const m = localStorage.getItem(CLAVE_MODO)
     if (m === 'rainy2') return 'rainy' // antes había un "Rainy 2": ahora es el único Rainy
-    return m === 'noodle' || m === 'neon' || m === 'rainy' ? m : 'etereo'
+    return m === 'noodle' || m === 'neon' || m === 'rainy' || m === 'crosswalk' ? m : 'etereo'
   } catch { return 'etereo' }
 }
 
@@ -269,6 +279,7 @@ function SelectorModo({ modo, cambiar }: { modo: Modo; cambiar: (m: Modo) => voi
     { valor: 'noodle', texto: 'Noodle' },
     { valor: 'neon', texto: 'Neón' },
     { valor: 'rainy', texto: 'Rainy' },
+    { valor: 'crosswalk', texto: 'Crosswalk' },
   ]
   return (
     <div className="selector-modo" role="radiogroup" aria-label="Modo de presentación">
@@ -340,6 +351,7 @@ export default function App() {
     document.documentElement.classList.toggle('modo-noodle', modo === 'noodle')
     document.documentElement.classList.toggle('modo-neon', modo === 'neon')
     document.documentElement.classList.toggle('modo-rainy', modo === 'rainy')
+    document.documentElement.classList.toggle('modo-crosswalk', modo === 'crosswalk')
     try { localStorage.setItem(CLAVE_MODO, modo) } catch { /* sin almacenamiento */ }
     lluviaDeFondo(modo === 'rainy')
   }, [modo])
@@ -402,6 +414,11 @@ export default function App() {
       {conWebGL && (
         <Suspense fallback={null}>
           <Fondo alListo={() => setEscenaLista(true)} modo={modo} />
+        </Suspense>
+      )}
+      {modo === 'crosswalk' && (
+        <Suspense fallback={null}>
+          <Crosswalk alTocarProyecto={i => setActivo(i)} />
         </Suspense>
       )}
       {modo === 'neon' && verLogo && (

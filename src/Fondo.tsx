@@ -151,7 +151,7 @@ function Logo({ modo }: { modo: Modo }) {
     if (!ranura) { g.visible = false; return }
     const r = ranura.getBoundingClientRect()
     // en rainy el logo va en el vaho y en noodle es un fideo dentro de la sopa (2D): aquí no se dibuja
-    g.visible = estado.modo !== 'rainy' && estado.modo !== 'noodle' && r.bottom > -200 && r.top < size.height + 200
+    g.visible = estado.modo !== 'rainy' && estado.modo !== 'noodle' && estado.modo !== 'crosswalk' && r.bottom > -200 && r.top < size.height + 200
     if (!g.visible) return
     dt = Math.min(dt, 1 / 20)
 
@@ -343,6 +343,8 @@ function Composicion() {
     u.uDestello.value = estado.modo === 'etereo' && td >= 0 ? Math.min(td / 0.15, 1) * Math.exp(-Math.max(td - 0.15, 0) * 1.6) : 0
     // en noodle la sopa tapa todo con su propio lienzo: no hace falta dibujar aquí
     if (pesos.y > 0.999) return
+    // en rainy y crosswalk otro lienzo dibuja todo encima: aquí no hace falta
+    if ((estado.modo === 'rainy' || estado.modo === 'crosswalk') && pesos.x + pesos.y + pesos.z < 0.001) return
     gl.setRenderTarget(objetivo)
     gl.setClearColor(0x000000, 0)
     gl.clear()
@@ -404,6 +406,7 @@ function Luces() {
     noodle: { cielo: new THREE.Color('#fff3e0'), suelo: new THREE.Color('#8a4a14'), lado: new THREE.Color('#ffd29a') },
     neon: { cielo: new THREE.Color('#5d7396'), suelo: new THREE.Color('#0a0d15'), lado: new THREE.Color('#58c8ff') },
     rainy: { cielo: new THREE.Color('#c9d2e0'), suelo: new THREE.Color('#2a2e38'), lado: new THREE.Color('#ffffff') },
+    crosswalk: { cielo: new THREE.Color('#c9d2e0'), suelo: new THREE.Color('#2a2e38'), lado: new THREE.Color('#ffffff') },
   }), [])
   useFrame((_, dt) => {
     const c = colores[estado.modo]
